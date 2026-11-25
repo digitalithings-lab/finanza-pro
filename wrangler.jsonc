@@ -1,0 +1,8 @@
+{
+  "name": "finanza-dashboard",
+  "compatibility_date": "2026-11-24",
+  "assets": {
+    "directory": "./dist/finanza-dashboard",
+    "not_found_handling": "single-page-application"
+  }
+}
