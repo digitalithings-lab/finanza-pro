@@ -1,16 +1,8 @@
 {
   "name": "finanza-dashboard",
-  "main": "worker/index.ts",
-  "compatibility_date": "2026-12-07",
+  "compatibility_date": "2026-11-24",
   "assets": {
     "directory": "./dist/finanza-dashboard",
-    "binding": "ASSETS",
     "not_found_handling": "single-page-application"
-  },
-  "observability": {
-    "enabled": true,
-    "traces": {
-      "enabled": true
-    }
   }
 }

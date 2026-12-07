@@ -26,7 +26,8 @@ import {
 } from 'lucide-angular';
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
-import { AiReceiptService, ReceiptClassificationResult } from '../../services/ai-receipt.service';
+import { AiReceiptService, ReceiptClassificationResult, DocumentAnalysisItem } from '../../services/ai-receipt.service';
+import { firstValueFrom } from 'rxjs';
 
 @Component({
   selector: 'app-client-detail',
@@ -83,6 +84,24 @@ export class ClientDetailComponent implements OnInit {
   receiptPreviewUrl: string | null = null;
   aiReceiptResult: ReceiptClassificationResult | null = null;
   aiReceiptError: string | null = null;
+
+  // AI Batch Document Analyzer (Tab Documentos)
+  isAnalyzingAllDocs = false;
+  isApplyingAllDocs = false;
+  docAnalysisProgress = { current: 0, total: 0 };
+  docAnalysisResults: DocumentAnalysisItem[] = [];
+  groqApiKeyInput = '';
+
+  get hasGroqApiKey(): boolean {
+    return this.aiReceiptService.hasApiKey();
+  }
+
+  saveGroqApiKey() {
+    if (!this.groqApiKeyInput.trim()) return;
+    this.aiReceiptService.setApiKey(this.groqApiKeyInput);
+    this.groqApiKeyInput = '';
+    this.showNotification('API Key de Groq guardada en este navegador.', 'success');
+  }
 
   isGeneratingReport = false;
 newCategory: any;
@@ -394,6 +413,183 @@ public datas:any
     this.dataService.deleteDocument(id);
   }
 
+  async analyzeAllDocumentsWithAi() {
+    if (!this.data || this.data.length === 0) {
+      this.showNotification('No hay documentos para examinar.', 'error');
+      return;
+    }
+
+    this.isAnalyzingAllDocs = true;
+    this.docAnalysisResults = [];
+    this.docAnalysisProgress = { current: 0, total: this.data.length };
+
+    const clientName = this.datos?.nombre || this.client?.name;
+
+    for (const doc of this.data) {
+      this.docAnalysisProgress.current++;
+      try {
+        const blob = await firstValueFrom(
+          this.dataService.descargararchivo({ ruta: doc.ruta })
+        );
+        const result = await this.aiReceiptService.analyzeDocumentForAccount(
+          blob,
+          doc,
+          this.datas || [],
+          clientName
+        );
+        this.docAnalysisResults.push(result);
+      } catch (err: any) {
+        this.docAnalysisResults.push({
+          doc,
+          fileName: String(doc?.nombre || 'Documento'),
+          isImage: false,
+          matchedCategoryId: null,
+          suggestedCategoryName: 'Gastos Generales',
+          accountType: 'Gasto',
+          description: String(doc?.nombre || 'Documento'),
+          amount: 0,
+          vendor: null,
+          confidence: 'baja',
+          reasoning: err?.message || 'No se pudo descargar o analizar el archivo.',
+          status: 'error',
+          errorMessage: err?.message || 'Error al analizar documento'
+        });
+      }
+    }
+
+    this.isAnalyzingAllDocs = false;
+    this.showNotification(
+      `Se examinaron ${this.docAnalysisResults.length} documento(s) con IA.`,
+      'success'
+    );
+  }
+
+  async applyDocumentAnalysisItem(item: DocumentAnalysisItem, refreshAfter = true): Promise<boolean> {
+    if (item.status === 'saved' || item.status === 'saving') return false;
+    if (!item.suggestedCategoryName?.trim()) {
+      this.showNotification('Ingresa un nombre de categoría antes de guardar.', 'error');
+      return false;
+    }
+
+    item.status = 'saving';
+    item.errorMessage = undefined;
+
+    try {
+      const currentCats: any[] = (this.datas || []).filter((c: any) => c.tipo !== 'Grupo');
+      let category = currentCats.find(
+        (c) => item.matchedCategoryId && String(c.id) === String(item.matchedCategoryId)
+      );
+
+      if (!category) {
+        const targetName = item.suggestedCategoryName.trim().toLowerCase();
+        category = currentCats.find(
+          (c) =>
+            String(c.nombre || '').trim().toLowerCase() === targetName &&
+            c.tipo === item.accountType
+        );
+      }
+
+      if (!category) {
+        const createCatResp = await firstValueFrom(
+          this.dataService.insertarcategoria({
+            nombre: item.suggestedCategoryName.trim(),
+            codigo: null,
+            idcreador: this.tenantId,
+            idcliente: this.ids,
+            tipo: item.accountType
+          })
+        );
+
+        if (!createCatResp?.ok) {
+          throw new Error(createCatResp?.message || 'No se pudo crear la categoría.');
+        }
+
+        const catListResp = await firstValueFrom(
+          this.dataService.gettype({ idcliente: this.ids, idcreador: this.tenantId })
+        );
+        this.datas = catListResp?.data || [];
+        this.count = this.datas.length;
+
+        const targetName = item.suggestedCategoryName.trim().toLowerCase();
+        category = (this.datas || []).find(
+          (c: any) =>
+            c.tipo !== 'Grupo' &&
+            String(c.nombre || '').trim().toLowerCase() === targetName &&
+            c.tipo === item.accountType
+        );
+      }
+
+      if (!category) {
+        throw new Error('La categoría se creó pero no se pudo recuperar su ID.');
+      }
+
+      if (Number(item.amount) > 0) {
+        const movResp = await firstValueFrom(
+          this.dataService.insertarmovimiento({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            descripcion: item.description || item.fileName,
+            monto: Number(item.amount),
+            idcategoria: category.id,
+            tipo: category.tipo
+          })
+        );
+
+        if (!movResp?.ok) {
+          throw new Error(movResp?.message || 'No se pudo registrar el movimiento.');
+        }
+      }
+
+      item.matchedCategoryId = String(category.id);
+      item.status = 'saved';
+
+      if (refreshAfter) {
+        this.getCategoriesByTipo();
+        this.getmovimientos();
+        this.showNotification(
+          Number(item.amount) > 0
+            ? `Categoría "${category.nombre}" (${category.tipo}) y movimiento registrados.`
+            : `Categoría "${category.nombre}" (${category.tipo}) creada.`,
+          'success'
+        );
+      }
+      return true;
+    } catch (err: any) {
+      item.status = 'error';
+      item.errorMessage = err?.message || 'Error al guardar en contabilidad.';
+      if (refreshAfter) {
+        this.showNotification(item.errorMessage!, 'error');
+      }
+      return false;
+    }
+  }
+
+  async applyAllDocumentAnalyses() {
+    const pendingItems = this.docAnalysisResults.filter((i) => i.status === 'pending');
+    if (pendingItems.length === 0) return;
+
+    this.isApplyingAllDocs = true;
+    let savedCount = 0;
+
+    for (const item of pendingItems) {
+      const ok = await this.applyDocumentAnalysisItem(item, false);
+      if (ok) savedCount++;
+    }
+
+    this.getCategoriesByTipo();
+    this.getmovimientos();
+    this.isApplyingAllDocs = false;
+
+    this.showNotification(
+      `Se registraron ${savedCount} de ${pendingItems.length} documento(s) en categorías y contabilidad.`,
+      savedCount > 0 ? 'success' : 'error'
+    );
+  }
+
+  clearDocumentAnalyses() {
+    this.docAnalysisResults = [];
+  }
+
  
   // Accounting Methods
   onReceiptImageSelected(event: any) {
@@ -463,8 +659,9 @@ public datas:any
       error: (err) => {
         this.isAnalyzingReceipt = false;
         this.aiReceiptError =
-          err?.error?.error ||
-          'No se pudo conectar con el agente de IA. Si estás en local, usa "npx wrangler dev".';
+          err?.error?.error?.message ||
+          err?.message ||
+          'No se pudo conectar con el agente de IA de Groq.';
         this.showNotification(this.aiReceiptError!, 'error');
       }
     });
