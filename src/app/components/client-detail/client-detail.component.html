@@ -169,6 +169,66 @@
             </div>
 
             <div *ngIf="datas && datas.length > 0" class="space-y-3">
+              <!-- Escáner IA de Facturas / Recibos -->
+              <div class="p-3 rounded-xl border border-dashed border-brand-500/40 bg-brand-500/5 dark:bg-brand-500/10 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold text-navy-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <lucide-icon [img]="Sparkles" class="w-3.5 h-3.5 text-brand-500"></lucide-icon>
+                    Clasificar factura con IA
+                  </span>
+                  <button
+                    *ngIf="receiptPreviewUrl && !isAnalyzingReceipt"
+                    type="button"
+                    (click)="clearReceiptScan()"
+                    class="text-[10px] font-semibold text-gray-400 hover:text-red-500 transition-colors"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+
+                <label
+                  class="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-xs font-bold text-navy-800 dark:text-slate-100 hover:border-brand-500 transition-all cursor-pointer"
+                  [class.opacity-60]="isAnalyzingReceipt"
+                  [class.pointer-events-none]="isAnalyzingReceipt"
+                >
+                  <span *ngIf="isAnalyzingReceipt" class="w-3.5 h-3.5 border-2 border-brand-500 border-t-transparent rounded-full animate-spin"></span>
+                  <lucide-icon *ngIf="!isAnalyzingReceipt" [img]="Upload" class="w-3.5 h-3.5 text-brand-500"></lucide-icon>
+                  <span>{{ isAnalyzingReceipt ? 'Analizando factura con IA...' : 'Subir foto de factura o recibo' }}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    class="hidden"
+                    [disabled]="isAnalyzingReceipt"
+                    (change)="onReceiptImageSelected($event)"
+                  >
+                </label>
+
+                <div *ngIf="receiptPreviewUrl" class="flex items-start gap-2.5 pt-1">
+                  <img [src]="receiptPreviewUrl" alt="Vista previa de factura" class="w-12 h-12 object-cover rounded-lg border border-gray-200 dark:border-slate-700 shrink-0">
+                  <div class="min-w-0 flex-1 text-[11px] leading-snug">
+                    <div *ngIf="aiReceiptResult" class="space-y-0.5">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-bold text-navy-800 dark:text-slate-100 truncate">
+                          {{ aiReceiptResult.vendor || 'Comprobante detectado' }}
+                        </span>
+                        <span
+                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase"
+                          [ngClass]="{
+                            'bg-green-100 text-green-700 dark:bg-emerald-500/20 dark:text-emerald-300': aiReceiptResult.confidence === 'alta',
+                            'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300': aiReceiptResult.confidence === 'media',
+                            'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300': aiReceiptResult.confidence === 'baja'
+                          }"
+                        >
+                          Confianza {{ aiReceiptResult.confidence }}
+                        </span>
+                      </div>
+                      <p class="text-gray-500 dark:text-slate-400">{{ aiReceiptResult.reasoning }}</p>
+                    </div>
+                    <p *ngIf="aiReceiptError" class="text-red-500 dark:text-red-400 font-medium">{{ aiReceiptError }}</p>
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Categoría</label>
                 <select [(ngModel)]="newCategorySelected" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all">

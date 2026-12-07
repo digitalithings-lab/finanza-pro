@@ -48,3 +48,7 @@ Thumbs.db
 
 # Claude Code
 .claude
+
+# Cloudflare Workers local secrets & cache
+.dev.vars
+.wrangler/

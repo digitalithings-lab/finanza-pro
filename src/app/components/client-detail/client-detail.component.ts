@@ -21,10 +21,12 @@ import {
   Percent,
   TrendingUp,
   X,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Sparkles
 } from 'lucide-angular';
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
+import { AiReceiptService, ReceiptClassificationResult } from '../../services/ai-receipt.service';
 
 @Component({
   selector: 'app-client-detail',
@@ -74,6 +76,13 @@ export class ClientDetailComponent implements OnInit {
   readonly TrendingUp = TrendingUp;
   readonly X = X;
   readonly FileSpreadsheet = FileSpreadsheet;
+  readonly Sparkles = Sparkles;
+
+  // AI Receipt Scanner
+  isAnalyzingReceipt = false;
+  receiptPreviewUrl: string | null = null;
+  aiReceiptResult: ReceiptClassificationResult | null = null;
+  aiReceiptError: string | null = null;
 
   isGeneratingReport = false;
 newCategory: any;
@@ -139,7 +148,8 @@ newCategory: any;
     private route: ActivatedRoute,
     private router: Router,
     private dataService: DataService,
-    private authService: AuthService
+    private authService: AuthService,
+    private aiReceiptService: AiReceiptService
   ) {}
 
   get tenantId(): string | null {
@@ -386,6 +396,90 @@ public datas:any
 
  
   // Accounting Methods
+  onReceiptImageSelected(event: any) {
+    const file: File | undefined = event?.target?.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      this.showNotification('Por favor selecciona una imagen (JPG, PNG o WebP).', 'error');
+      return;
+    }
+
+    if (!this.datas || this.datas.length === 0) {
+      this.showNotification('Primero crea categorías antes de escanear una factura.', 'error');
+      return;
+    }
+
+    this.aiReceiptError = null;
+    this.aiReceiptResult = null;
+    this.isAnalyzingReceipt = true;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.receiptPreviewUrl = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+
+    this.aiReceiptService.classifyReceiptImage(file, this.datas, this.client?.name).subscribe({
+      next: (resp) => {
+        this.isAnalyzingReceipt = false;
+        if (!resp.ok || !resp.data) {
+          this.aiReceiptError = resp.error || 'No se pudo clasificar la imagen.';
+          this.showNotification(this.aiReceiptError, 'error');
+          return;
+        }
+
+        const result = resp.data;
+        this.aiReceiptResult = result;
+
+        const usableCategories = (this.datas || []).filter((c: any) => c.tipo !== 'Grupo');
+        let matched = usableCategories.find(
+          (c: any) => result.categoryId !== null && String(c.id) === String(result.categoryId)
+        );
+        if (!matched && result.categoryName) {
+          const targetName = result.categoryName.trim().toLowerCase();
+          matched = usableCategories.find(
+            (c: any) => String(c.nombre || '').trim().toLowerCase() === targetName
+          );
+        }
+
+        if (matched) {
+          this.newCategorySelected = matched;
+        }
+        if (result.description) {
+          this.newDescription = result.description;
+        }
+        if (typeof result.amount === 'number' && result.amount > 0) {
+          this.newAmount = result.amount;
+        }
+
+        this.showNotification(
+          matched
+            ? `Factura clasificada en "${matched.nombre}"`
+            : 'Datos extraídos. Selecciona la categoría manualmente.',
+          'success'
+        );
+      },
+      error: (err) => {
+        this.isAnalyzingReceipt = false;
+        this.aiReceiptError =
+          err?.error?.error ||
+          'No se pudo conectar con el agente de IA. Si estás en local, usa "npx wrangler dev".';
+        this.showNotification(this.aiReceiptError!, 'error');
+      }
+    });
+
+    if (event?.target) {
+      event.target.value = '';
+    }
+  }
+
+  clearReceiptScan() {
+    this.receiptPreviewUrl = null;
+    this.aiReceiptResult = null;
+    this.aiReceiptError = null;
+  }
+
   addEntry() {
     if (!this.newCategorySelected || !this.newDescription || !this.newAmount) return;
 
@@ -418,6 +512,7 @@ public datas:any
     this.newDescription = '';
     this.newAmount = 0;
     this.newCategorySelected = null;
+    this.clearReceiptScan();
   }
   getmovimientos() {
     const data = {
