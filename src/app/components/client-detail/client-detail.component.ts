@@ -90,18 +90,6 @@ export class ClientDetailComponent implements OnInit {
   isApplyingAllDocs = false;
   docAnalysisProgress = { current: 0, total: 0 };
   docAnalysisResults: DocumentAnalysisItem[] = [];
-  groqApiKeyInput = '';
-
-  get hasGroqApiKey(): boolean {
-    return this.aiReceiptService.hasApiKey();
-  }
-
-  saveGroqApiKey() {
-    if (!this.groqApiKeyInput.trim()) return;
-    this.aiReceiptService.setApiKey(this.groqApiKeyInput);
-    this.groqApiKeyInput = '';
-    this.showNotification('API Key de Groq guardada en este navegador.', 'success');
-  }
 
   isGeneratingReport = false;
 newCategory: any;
