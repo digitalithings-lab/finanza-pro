@@ -562,6 +562,7 @@ public datas:any
       item.status = 'saved';
 
       if (refreshAfter) {
+        this.docAnalysisResults = this.docAnalysisResults.filter((i) => i !== item);
         this.getCategoriesByTipo();
         this.getmovimientos();
         this.evaluarProcesoConIa(true);
@@ -595,6 +596,7 @@ public datas:any
       if (ok) savedCount++;
     }
 
+    this.docAnalysisResults = this.docAnalysisResults.filter((i) => i.status !== 'saved');
     this.getCategoriesByTipo();
     this.getmovimientos();
     this.evaluarProcesoConIa(true);
