@@ -665,8 +665,9 @@ public datas:any
         if (result.description) {
           this.newDescription = result.description;
         }
-        if (typeof result.amount === 'number' && result.amount > 0) {
-          this.newAmount = result.amount;
+        const parsedAmount = Number(result.amount);
+        if (Number.isFinite(parsedAmount) && parsedAmount > 0) {
+          this.newAmount = parsedAmount;
         }
 
         this.showNotification(
