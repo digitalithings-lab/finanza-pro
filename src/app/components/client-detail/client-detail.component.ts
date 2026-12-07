@@ -456,6 +456,7 @@ public datas:any
           clientName
         );
         this.docAnalysisResults.push(result);
+        this.dataService.actualizarestado({ nombre: doc.nombre }).subscribe();
       } catch (err: any) {
         this.docAnalysisResults.push({
           doc,
@@ -476,6 +477,8 @@ public datas:any
     }
 
     this.isAnalyzingAllDocs = false;
+    this.documentos();
+    this.evaluarProcesoConIa(true);
     this.showNotification(
       `Se examinaron ${this.docAnalysisResults.length} documento(s) con IA.`,
       'success'
