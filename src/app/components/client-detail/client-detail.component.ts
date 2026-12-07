@@ -174,6 +174,7 @@ newCategory: any;
     this.documentos();
     this.getCategoriesByTipo();
     this.getProcesoContable();
+    this.evaluarProcesoConIa(true);
     this.dataService.getCategoriesByClient(this.ids).subscribe(cats => {
       this.categories = cats;
     });
@@ -312,7 +313,8 @@ public data:any
 
         this.dataService.actualizarestado(data).subscribe((resp=>{
           console.log(resp);
-          
+          this.documentos();
+          this.evaluarProcesoConIa(true);
         }))
     
       },
@@ -342,6 +344,7 @@ public data:any
         this.newCategoryName = '';
         this.newCategoryCodigo = '';
         this.getCategoriesByTipo();
+        this.evaluarProcesoConIa(true);
       } else {
         this.showNotification('Error al crear la categoría', 'error');
       }
@@ -750,7 +753,8 @@ public datas:any
     this.dataService.insertarmovimiento(data).subscribe(resp => {
       console.log(resp);
       if(resp.ok === true){
-   this.getmovimientos()
+   this.getmovimientos();
+   this.evaluarProcesoConIa(true);
       }
     });
 
