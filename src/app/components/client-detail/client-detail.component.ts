@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -22,7 +22,8 @@ import {
   TrendingUp,
   X,
   FileSpreadsheet,
-  Sparkles
+  Sparkles,
+  RefreshCw
 } from 'lucide-angular';
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
@@ -36,7 +37,7 @@ import { firstValueFrom } from 'rxjs';
   templateUrl: './client-detail.component.html',
   styleUrls: ['./client-detail.component.css']
 })
-export class ClientDetailComponent implements OnInit {
+export class ClientDetailComponent implements OnInit, OnDestroy {
   client: Client | undefined;
   documents: Document[] = [];
   transactions: Transaction[] = [];
@@ -78,6 +79,17 @@ export class ClientDetailComponent implements OnInit {
   readonly X = X;
   readonly FileSpreadsheet = FileSpreadsheet;
   readonly Sparkles = Sparkles;
+  readonly RefreshCw = RefreshCw;
+  private lastDocsFetchAt = 0;
+  private readonly docsRefreshCooldownMs = 60000;
+  private readonly onWindowVisible = () => {
+    if (document.visibilityState === 'visible' && this.activeTab === 'docs') {
+      const now = Date.now();
+      if (now - this.lastDocsFetchAt >= this.docsRefreshCooldownMs) {
+        this.documentos();
+      }
+    }
+  };
 
   // AI Receipt Scanner
   isAnalyzingReceipt = false;
@@ -178,6 +190,11 @@ newCategory: any;
     this.dataService.getCategoriesByClient(this.ids).subscribe(cats => {
       this.categories = cats;
     });
+    document.addEventListener('visibilitychange', this.onWindowVisible);
+  }
+
+  ngOnDestroy() {
+    document.removeEventListener('visibilitychange', this.onWindowVisible);
   }
 
   getProcesoContable() {
@@ -262,8 +279,7 @@ newCategory: any;
 
 public data:any
   async documentos() {
-  
-  
+    this.lastDocsFetchAt = Date.now();
     const data = {
       iduser: this.ids
     };

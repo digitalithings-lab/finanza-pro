@@ -59,7 +59,7 @@
   <!-- Tabs Navigation -->
   <div class="flex gap-2 border-b border-gray-100 dark:border-slate-800 pb-px overflow-x-auto">
     <button
-      (click)="activeTab = 'docs'"
+      (click)="activeTab = 'docs'; documentos()"
       [ngClass]="activeTab === 'docs' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
       class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
@@ -130,7 +130,17 @@
     <div *ngSwitchCase="'docs'" class="space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h3 class="text-lg font-bold text-navy-800 dark:text-slate-100">Documentos del Cliente</h3>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            (click)="documentos()"
+            class="flex items-center gap-1.5 px-3 py-2 border border-gray-200 dark:border-slate-700 dark:bg-slate-900 text-navy-800 dark:text-slate-200 rounded-xl text-sm font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all shadow-sm"
+            title="Actualizar lista de documentos"
+          >
+            <lucide-icon [img]="RefreshCw" class="w-4 h-4"></lucide-icon>
+            <span>Actualizar</span>
+          </button>
+
           <button
             type="button"
             (click)="analyzeAllDocumentsWithAi()"
