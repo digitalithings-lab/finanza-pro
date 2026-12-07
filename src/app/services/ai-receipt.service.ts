@@ -162,7 +162,7 @@ export class AiReceiptService {
     return /\.(png|jpe?g|webp|gif|bmp)$/i.test(fileName);
   }
 
-  private compressImageToDataUrl(file: Blob, maxDimension = 1600, quality = 0.85): Promise<string> {
+  private compressImageToDataUrl(file: Blob, maxDimension = 1024, quality = 0.72): Promise<string> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('No se pudo leer el archivo de imagen.'));
@@ -187,7 +187,11 @@ export class AiReceiptService {
           }
 
           ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', quality));
+          let dataUrl = canvas.toDataURL('image/jpeg', quality);
+          if (dataUrl.length > 1_200_000) {
+            dataUrl = canvas.toDataURL('image/jpeg', 0.5);
+          }
+          resolve(dataUrl);
         };
         img.src = String(reader.result);
       };
