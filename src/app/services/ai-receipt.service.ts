@@ -52,8 +52,16 @@ export interface DocumentAnalysisItem {
 })
 export class AiReceiptService {
   private readonly endpoint = `${environment.url}ai/classify`;
+  private readonly processEndpoint = `${environment.url}ai/evaluate-process`;
 
   constructor(private http: HttpClient) {}
+
+  evaluateProcess(idcliente: string | number, idcreador?: string | null): Observable<any> {
+    return this.http.post<any>(this.processEndpoint, {
+      idcliente,
+      idcreador: idcreador || null
+    });
+  }
 
   classifyReceiptImage(
     file: File,

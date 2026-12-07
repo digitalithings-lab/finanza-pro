@@ -150,6 +150,7 @@ newCategory: any;
   ];
   procesoContable: ProcesoContable | null = null;
   procesoEtapaActual: EtapaProceso = 'documentos';
+  isEvaluatingProcess = false;
 
   constructor(
     private route: ActivatedRoute,
@@ -204,6 +205,35 @@ newCategory: any;
 
   get procesoEtapaIndex(): number {
     return this.PROCESO_ETAPAS.findIndex(e => e.key === this.procesoEtapaActual);
+  }
+
+  evaluarProcesoConIa(silent = false) {
+    if (!this.ids) return;
+    this.isEvaluatingProcess = true;
+    this.aiReceiptService.evaluateProcess(this.ids, this.tenantId).subscribe({
+      next: (resp) => {
+        this.isEvaluatingProcess = false;
+        if (resp?.ok && resp?.data) {
+          this.procesoContable = resp.data;
+          this.procesoEtapaActual = resp.data.etapa || 'documentos';
+          if (!silent) {
+            this.showNotification(
+              `Proceso actualizado por IA a "${resp.data.etapa}"`,
+              'success'
+            );
+          }
+        }
+      },
+      error: (err) => {
+        this.isEvaluatingProcess = false;
+        if (!silent) {
+          this.showNotification(
+            err?.error?.error || 'No se pudo evaluar el proceso contable con IA.',
+            'error'
+          );
+        }
+      }
+    });
   }
 
   obtenercliente() {
@@ -534,6 +564,7 @@ public datas:any
       if (refreshAfter) {
         this.getCategoriesByTipo();
         this.getmovimientos();
+        this.evaluarProcesoConIa(true);
         this.showNotification(
           Number(item.amount) > 0
             ? `Categoría "${category.nombre}" (${category.tipo}) y movimiento registrados.`
@@ -566,6 +597,7 @@ public datas:any
 
     this.getCategoriesByTipo();
     this.getmovimientos();
+    this.evaluarProcesoConIa(true);
     this.isApplyingAllDocs = false;
 
     this.showNotification(
