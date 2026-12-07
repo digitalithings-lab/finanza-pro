@@ -431,19 +431,42 @@ public datas:any
     this.dataService.deleteDocument(id);
   }
 
+  get pendingAiDocuments(): any[] {
+    return (this.data || []).filter((doc: any) => !doc.status || Number(doc.status) < 2);
+  }
+
+  get analyzedAiDocuments(): any[] {
+    return (this.data || []).filter((doc: any) => Number(doc.status) >= 2);
+  }
+
+  async analyzeSingleDocumentWithAi(doc: any) {
+    await this.runAiDocumentAnalysis([doc]);
+  }
+
   async analyzeAllDocumentsWithAi() {
-    if (!this.data || this.data.length === 0) {
-      this.showNotification('No hay documentos para examinar.', 'error');
+    const targets = this.pendingAiDocuments;
+    if (targets.length === 0) {
+      this.showNotification(
+        this.data?.length > 0
+          ? 'Todos los documentos ya fueron analizados por la IA.'
+          : 'No hay documentos para examinar.',
+        this.data?.length > 0 ? 'success' : 'error'
+      );
       return;
     }
+    await this.runAiDocumentAnalysis(targets);
+  }
+
+  private async runAiDocumentAnalysis(docs: any[]) {
+    if (!docs || docs.length === 0) return;
 
     this.isAnalyzingAllDocs = true;
     this.docAnalysisResults = [];
-    this.docAnalysisProgress = { current: 0, total: this.data.length };
+    this.docAnalysisProgress = { current: 0, total: docs.length };
 
     const clientName = this.datos?.nombre || this.client?.name;
 
-    for (const doc of this.data) {
+    for (const doc of docs) {
       this.docAnalysisProgress.current++;
       try {
         const blob = await firstValueFrom(
