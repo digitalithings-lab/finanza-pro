@@ -498,7 +498,12 @@ public datas:any
           clientName
         );
         this.docAnalysisResults.push(result);
-        this.dataService.actualizarestado({ nombre: doc.nombre }).subscribe();
+        try {
+          await firstValueFrom(this.dataService.actualizarestado({ nombre: doc.nombre }));
+          doc.status = 2;
+        } catch (updateErr) {
+          console.error('No se pudo actualizar estado del documento:', updateErr);
+        }
       } catch (err: any) {
         this.docAnalysisResults.push({
           doc,
