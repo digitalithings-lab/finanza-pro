@@ -27,7 +27,8 @@ import {
 } from 'lucide-angular';
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
-import { AiReceiptService, ReceiptClassificationResult, DocumentAnalysisItem } from '../../services/ai-receipt.service';
+import { AiReceiptService, ReceiptClassificationResult, DocumentAnalysisItem, AccountType } from '../../services/ai-receipt.service';
+import { ExcelAiService, ExcelAnalysisResult, ExcelProposedEntry, ParsedExcelWorkbook } from '../../services/excel-ai.service';
 import { firstValueFrom } from 'rxjs';
 
 @Component({
@@ -103,6 +104,15 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   docAnalysisProgress = { current: 0, total: 0 };
   docAnalysisResults: DocumentAnalysisItem[] = [];
 
+  // Excel AI Importer
+  showExcelModal = false;
+  isAnalyzingExcel = false;
+  isApplyingExcel = false;
+  excelWorkbook: ParsedExcelWorkbook | null = null;
+  selectedExcelSheet = '';
+  excelAnalysis: ExcelAnalysisResult | null = null;
+  readonly excelAccountTypes: AccountType[] = ['Ingreso', 'Gasto', 'Costo', 'Activo', 'Pasivo', 'Patrimonio'];
+
   isGeneratingReport = false;
 newCategory: any;
   readonly Math = Math;
@@ -169,7 +179,8 @@ newCategory: any;
     private router: Router,
     private dataService: DataService,
     private authService: AuthService,
-    private aiReceiptService: AiReceiptService
+    private aiReceiptService: AiReceiptService,
+    private excelAiService: ExcelAiService
   ) {}
 
   get tenantId(): string | null {
@@ -1268,5 +1279,181 @@ public datas:any
       },
       error: (err: any) => console.error(err)
     });
+  }
+
+  // ==================== EXCEL + IA ====================
+
+  openExcelModal() {
+    this.showExcelModal = true;
+    this.excelWorkbook = null;
+    this.excelAnalysis = null;
+    this.selectedExcelSheet = '';
+  }
+
+  closeExcelModal() {
+    if (this.isApplyingExcel) return;
+    this.showExcelModal = false;
+    this.excelWorkbook = null;
+    this.excelAnalysis = null;
+    this.selectedExcelSheet = '';
+  }
+
+  async onExcelFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (input) input.value = '';
+    if (!file) return;
+
+    this.isAnalyzingExcel = true;
+    try {
+      this.excelWorkbook = await this.excelAiService.parseWorkbook(file);
+      if (this.excelWorkbook.sheets.length === 0) {
+        this.showNotification('El archivo Excel no contiene hojas con datos.', 'error');
+        this.isAnalyzingExcel = false;
+        return;
+      }
+      this.selectedExcelSheet = this.excelWorkbook.sheets[0].name;
+      await this.runExcelAnalysis();
+    } catch (err) {
+      console.error(err);
+      this.showNotification('No se pudo leer el archivo Excel.', 'error');
+      this.isAnalyzingExcel = false;
+    }
+  }
+
+  async reanalyzeExcelSheet() {
+    if (!this.excelWorkbook) return;
+    this.isAnalyzingExcel = true;
+    await this.runExcelAnalysis();
+  }
+
+  private async runExcelAnalysis() {
+    if (!this.excelWorkbook) return;
+    const sheet =
+      this.excelWorkbook.sheets.find((s) => s.name === this.selectedExcelSheet) ??
+      this.excelWorkbook.sheets[0];
+
+    this.excelAnalysis = await this.excelAiService.analyzeSheet(
+      sheet.rows,
+      sheet.name,
+      String(this.ids || ''),
+      this.datas || [],
+      this.transactions || [],
+      this.datos?.nombre
+    );
+    this.isAnalyzingExcel = false;
+  }
+
+  get selectedExcelEntries(): ExcelProposedEntry[] {
+    return (this.excelAnalysis?.entries ?? []).filter((e) => e.selected && Number(e.amount) > 0);
+  }
+
+  get allExcelRowsSelected(): boolean {
+    const entries = this.excelAnalysis?.entries ?? [];
+    return entries.length > 0 && entries.every((e) => e.selected);
+  }
+
+  get excelSelectedIncome(): number {
+    return this.selectedExcelEntries
+      .filter((e) => e.accountType === 'Ingreso')
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+  }
+
+  get excelSelectedExpenses(): number {
+    return this.selectedExcelEntries
+      .filter((e) => e.accountType === 'Gasto' || e.accountType === 'Costo')
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+  }
+
+  toggleAllExcelRows(event: Event) {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.excelAnalysis?.entries.forEach((e) => (e.selected = checked));
+  }
+
+  async confirmExcelImport() {
+    const toApply = this.selectedExcelEntries;
+    if (toApply.length === 0 || this.isApplyingExcel) return;
+
+    this.isApplyingExcel = true;
+    let saved = 0;
+    let errors = 0;
+
+    for (const entry of toApply) {
+      try {
+        let category = (this.datas || []).find(
+          (c: any) =>
+            c.tipo !== 'Grupo' &&
+            ((entry.matchedCategoryId && String(c.id) === String(entry.matchedCategoryId)) ||
+              (String(c.nombre || '').trim().toLowerCase() === entry.suggestedCategoryName.trim().toLowerCase() &&
+                c.tipo === entry.accountType))
+        );
+
+        if (!category) {
+          const createCatResp = await firstValueFrom(
+            this.dataService.insertarcategoria({
+              nombre: entry.suggestedCategoryName.trim(),
+              codigo: null,
+              idcreador: this.tenantId,
+              idcliente: this.ids,
+              tipo: entry.accountType
+            })
+          );
+          if (createCatResp?.ok) {
+            const catListResp = await firstValueFrom(
+              this.dataService.gettype({ idcliente: this.ids, idcreador: this.tenantId })
+            );
+            this.datas = catListResp?.data || [];
+            this.count = this.datas.length;
+            const target = entry.suggestedCategoryName.trim().toLowerCase();
+            category = (this.datas || []).find(
+              (c: any) =>
+                c.tipo !== 'Grupo' &&
+                String(c.nombre || '').trim().toLowerCase() === target &&
+                c.tipo === entry.accountType
+            );
+          }
+        }
+
+        if (!category) {
+          errors++;
+          continue;
+        }
+
+        const movResp = await firstValueFrom(
+          this.dataService.insertarmovimiento({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            descripcion: entry.description.trim(),
+            monto: Number(entry.amount),
+            idcategoria: category.id,
+            tipo: category.tipo
+          })
+        );
+
+        if (movResp?.ok) {
+          saved++;
+        } else {
+          errors++;
+        }
+      } catch {
+        errors++;
+      }
+    }
+
+    this.isApplyingExcel = false;
+    this.showExcelModal = false;
+    this.excelWorkbook = null;
+    this.excelAnalysis = null;
+
+    this.getCategoriesByTipo();
+    this.getmovimientos();
+    this.evaluarProcesoConIa(true);
+
+    this.showNotification(
+      errors === 0
+        ? `${saved} movimiento(s) importados desde Excel y registrados en contabilidad.`
+        : `${saved} registrados, ${errors} con error.`,
+      errors === 0 ? 'success' : 'error'
+    );
   }
 }
