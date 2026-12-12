@@ -70,9 +70,16 @@
   <!-- Tabs Navigation -->
   <div class="flex gap-2 border-b border-gray-100 dark:border-slate-800 pb-px overflow-x-auto">
     <button
+      (click)="activeTab = 'overview'; onReportsTab()"
+      [ngClass]="activeTab === 'overview' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+    >
+      Resumen Gerencial
+    </button>
+    <button
       (click)="activeTab = 'docs'; documentos()"
       [ngClass]="activeTab === 'docs' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Documentos
     </button>
@@ -80,7 +87,7 @@
       (click)="activeTab = 'accounting'"
       (click)="getmovimientos()"
       [ngClass]="activeTab === 'accounting' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Contabilidad
     </button>
@@ -88,7 +95,7 @@
       (click)="activeTab = 'reports'"
       (click)="onReportsTab()"
       [ngClass]="activeTab === 'reports' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Estados Financieros
     </button>
@@ -96,7 +103,7 @@
       (click)="activeTab = 'categories'"
       (click)="getCategoriesByTipo()"
       [ngClass]="activeTab === 'categories' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Categorías
     </button>
@@ -104,7 +111,7 @@
       (click)="activeTab = 'invoices'"
       (click)="onInvoicesTab()"
       [ngClass]="activeTab === 'invoices' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Facturación (CxC)
     </button>
@@ -112,7 +119,7 @@
       (click)="activeTab = 'payables'"
       (click)="onPayablesTab()"
       [ngClass]="activeTab === 'payables' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       CxP (Proveedores)
     </button>
@@ -120,7 +127,7 @@
       (click)="activeTab = 'assets'"
       (click)="onAssetsTab()"
       [ngClass]="activeTab === 'assets' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Activos Fijos
     </button>
@@ -128,7 +135,7 @@
       (click)="activeTab = 'payroll'"
       (click)="onPayrollTab()"
       [ngClass]="activeTab === 'payroll' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Nómina
     </button>
@@ -136,7 +143,7 @@
       (click)="activeTab = 'taxes'"
       (click)="onTaxesTab()"
       [ngClass]="activeTab === 'taxes' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Impuestos
     </button>
@@ -144,17 +151,408 @@
       (click)="activeTab = 'cashflow'"
       (click)="onCashflowTab()"
       [ngClass]="activeTab === 'cashflow' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
-      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
       Flujo de Caja
+    </button>
+    <button
+      (click)="activeTab = 'audit'; onReportsTab()"
+      [ngClass]="activeTab === 'audit' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
+      class="px-5 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap flex items-center gap-1.5"
+    >
+      <span>Control y Auditoría</span>
+      <span *ngIf="alertCounts.criticas + alertCounts.altas > 0"
+        class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-red-500 text-white">
+        {{ alertCounts.criticas + alertCounts.altas }}
+      </span>
     </button>
   </div>
 
   <!-- Content Areas -->
   <div [ngSwitch]="activeTab" class="pt-4">
-    
+
+    <!-- Tab Resumen Gerencial (Dashboard Ejecutivo del Cliente) -->
+    <div *ngSwitchCase="'overview'" class="space-y-6">
+      <!-- Banner explicativo -->
+      <div class="p-4 rounded-2xl bg-brand-500/10 border border-brand-500/20 flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-0.5 max-w-3xl">
+          <p class="text-xs font-black uppercase tracking-wider text-navy-800 dark:text-brand-300">Tablero Gerencial Consolidado</p>
+          <p class="text-xs text-gray-600 dark:text-slate-300">
+            Consolida automáticamente los movimientos bancarios/contables, planilla, CxC, CxP, activos fijos e impuestos cargados (manualmente o vía <strong>Importar Excel con IA</strong>) para mostrar rentabilidad, liquidez, evolución mensual y alertas de control en tiempo real.
+          </p>
+        </div>
+        <button type="button" (click)="exportExecutiveExcelReport()"
+          class="px-4 py-2 rounded-xl bg-navy-800 dark:bg-darkbtn text-white text-xs font-bold flex items-center gap-2 hover:bg-navy-900 transition-all shrink-0">
+          <lucide-icon [img]="Download" class="w-4 h-4"></lucide-icon>
+          <span>Exportar Informe Excel</span>
+        </button>
+      </div>
+
+      <!-- Diagnóstico Ejecutivo Automático -->
+      <div class="p-5 rounded-2xl border shadow-sm space-y-2"
+        [ngClass]="utilidadNeta >= 0 ? 'bg-emerald-50/60 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30' : 'bg-red-50/60 dark:bg-red-500/10 border-red-200 dark:border-red-500/30'">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm sm:text-base font-black text-navy-800 dark:text-slate-100">{{ executiveNarrative.title }}</h3>
+          <span class="px-3 py-1 rounded-full text-[10px] font-black uppercase"
+            [ngClass]="utilidadNeta >= 0 ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'">
+            {{ utilidadNeta >= 0 ? 'VERDE — FAVORABLE' : 'ROJO — DÉFICIT' }}
+          </span>
+        </div>
+        <p class="text-xs text-gray-700 dark:text-slate-300">{{ executiveNarrative.summary }}</p>
+        <p class="text-xs text-gray-600 dark:text-slate-400">{{ executiveNarrative.liquidityNote }}</p>
+        <p class="text-xs font-semibold text-navy-800 dark:text-brand-300">{{ executiveNarrative.actionNote }}</p>
+      </div>
+
+      <!-- 6 KPIs Gerenciales con explicación de cálculo -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-1">
+          <p class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Ingresos Acumulados</p>
+          <p class="text-2xl font-black text-emerald-600 dark:text-emerald-400">${{ totalIngresos | number:'1.2-2' }}</p>
+          <p class="text-[11px] text-gray-500 dark:text-slate-400">Suma de {{ estadoIngresos.length }} categoría(s) de ingreso en {{ pnlMonths.length }} mes(es).</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-1">
+          <p class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Costos y Gastos Acumulados</p>
+          <p class="text-2xl font-black text-red-500 dark:text-red-400">${{ totalCostosYGastos | number:'1.2-2' }}</p>
+          <p class="text-[11px] text-gray-500 dark:text-slate-400">Costos directos ${{ totalCostos | number:'1.2-2' }} · Gastos operativos ${{ totalGastos | number:'1.2-2' }}.</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-1">
+          <div class="flex items-center justify-between">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Utilidad Neta y Margen</p>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+              [ngClass]="margenNetoPct >= 15 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : margenNetoPct >= 0 ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'">
+              Margen {{ margenNetoPct }}%
+            </span>
+          </div>
+          <p class="text-2xl font-black" [ngClass]="utilidadNeta >= 0 ? 'text-navy-800 dark:text-slate-100' : 'text-red-600'">
+            {{ utilidadNeta >= 0 ? '+' : '' }}${{ utilidadNeta | number:'1.2-2' }}
+          </p>
+          <p class="text-[11px] text-gray-500 dark:text-slate-400">Ingresos − Costos − Gastos. Margen bruto: {{ margenBrutoPct }}%.</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-1">
+          <div class="flex items-center justify-between">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Caja y Cobertura de Gasto</p>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+              [ngClass]="cashCoverageMonths >= 3 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-amber-100 text-amber-700'">
+              {{ cashCoverageMonths }} meses
+            </span>
+          </div>
+          <p class="text-2xl font-black text-navy-800 dark:text-slate-100">${{ cajaYBancos | number:'1.2-2' }}</p>
+          <p class="text-[11px] text-gray-500 dark:text-slate-400">Gasto promedio mensual: ${{ avgMonthlyExpense | number:'1.2-2' }} (meta: 3 meses en caja).</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-1">
+          <p class="text-[10px] font-bold uppercase tracking-widest text-gray-400">Carteras (CxC / CxP / Activos)</p>
+          <p class="text-lg font-black text-navy-800 dark:text-slate-100">
+            CxC ${{ totalPorCobrar | number:'1.0-0' }} · CxP ${{ totalPorPagar | number:'1.0-0' }}
+          </p>
+          <p class="text-[11px] text-gray-500 dark:text-slate-400">Activos fijos netos: ${{ totalValorLibros | number:'1.2-2' }} · Nómina pagada: ${{ totalNominaPagada | number:'1.2-2' }}.</p>
+        </div>
+        <div (click)="goToTab('audit')" class="cursor-pointer bg-navy-800 dark:bg-slate-800 text-white p-5 rounded-2xl shadow-lg space-y-1 hover:opacity-95 transition-all">
+          <div class="flex items-center justify-between">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-gray-300">Score de Calidad Contable</p>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+              [ngClass]="accountingQualityScore >= 80 ? 'bg-emerald-500 text-white' : accountingQualityScore >= 55 ? 'bg-amber-500 text-white' : 'bg-red-500 text-white'">
+              {{ accountingQualityLabel }}
+            </span>
+          </div>
+          <p class="text-2xl font-black">{{ accountingQualityScore }}%</p>
+          <p class="text-[11px] text-gray-300">{{ alertCounts.criticas }} críticas · {{ alertCounts.altas }} altas · Clic para ver Control y Auditoría →</p>
+        </div>
+      </div>
+
+      <!-- Gráfico Mensual + Top Categorías -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h4 class="font-bold text-navy-800 dark:text-slate-100">Evolución Mensual (Entradas vs Salidas)</h4>
+              <p class="text-xs text-gray-400">Comparativa mes a mes en base a las fechas reales de tus movimientos.</p>
+            </div>
+            <div class="flex items-center gap-3 text-[10px] font-bold uppercase">
+              <span class="flex items-center gap-1 text-emerald-600"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Entradas</span>
+              <span class="flex items-center gap-1 text-red-500"><span class="w-2.5 h-2.5 rounded-sm bg-red-400 inline-block"></span>Salidas</span>
+            </div>
+          </div>
+
+          <div *ngIf="cashFlowByMonth.length === 0" class="py-10 text-center text-xs text-gray-400 italic">
+            Carga movimientos o importa un Excel para ver la evolución mensual.
+          </div>
+
+          <div *ngIf="cashFlowByMonth.length > 0" class="space-y-3 max-h-[340px] overflow-y-auto pr-1">
+            <div *ngFor="let m of cashFlowByMonth" class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-navy-800 dark:text-slate-200">{{ formatMonthLabel(m.mes) }}</span>
+                <span class="font-bold" [ngClass]="m.saldoMes >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
+                  Neto: {{ m.saldoMes >= 0 ? '+' : '' }}${{ m.saldoMes | number:'1.2-2' }}
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="h-3 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden" [title]="'Entradas: $' + m.entradas">
+                  <div class="h-full bg-emerald-500 rounded-full" [style.width.%]="(m.entradas / maxMonthlyBarValue) * 100"></div>
+                </div>
+                <div class="h-3 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden" [title]="'Salidas: $' + m.salidas">
+                  <div class="h-full bg-red-400 rounded-full" [style.width.%]="(m.salidas / maxMonthlyBarValue) * 100"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-5">
+          <div>
+            <h4 class="font-bold text-navy-800 dark:text-slate-100 text-sm mb-3">Principales Fuentes de Ingreso</h4>
+            <div *ngIf="topIncomeCategories.length === 0" class="text-xs text-gray-400 italic">Sin ingresos registrados.</div>
+            <div class="space-y-2.5">
+              <div *ngFor="let item of topIncomeCategories" class="space-y-1">
+                <div class="flex justify-between text-xs">
+                  <span class="truncate pr-2 text-gray-700 dark:text-slate-300 font-medium">{{ item.nombre }}</span>
+                  <span class="font-bold text-navy-800 dark:text-slate-100 whitespace-nowrap">${{ item.total | number:'1.0-0' }} ({{ item.pct }}%)</span>
+                </div>
+                <div class="h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full bg-emerald-500 rounded-full" [style.width.%]="item.pct"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="border-t border-gray-100 dark:border-slate-800 pt-4">
+            <h4 class="font-bold text-navy-800 dark:text-slate-100 text-sm mb-3">Principales Rubros de Egreso</h4>
+            <div *ngIf="topExpenseCategories.length === 0" class="text-xs text-gray-400 italic">Sin egresos registrados.</div>
+            <div class="space-y-2.5">
+              <div *ngFor="let item of topExpenseCategories" class="space-y-1">
+                <div class="flex justify-between text-xs">
+                  <span class="truncate pr-2 text-gray-700 dark:text-slate-300 font-medium">{{ item.nombre }}</span>
+                  <span class="font-bold text-navy-800 dark:text-slate-100 whitespace-nowrap">${{ item.total | number:'1.0-0' }} ({{ item.pct }}%)</span>
+                </div>
+                <div class="h-1.5 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full bg-red-400 rounded-full" [style.width.%]="item.pct"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla Resumen Mensual (con buscador + scroll) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="font-bold text-navy-800 dark:text-slate-100">Resumen Mensual de Operación y Liquidez</h4>
+            <p class="text-[11px] text-gray-400">Cada fila muestra el desempeño mensual y cómo impacta el saldo acumulado de caja.</p>
+          </div>
+          <div class="relative w-full sm:w-64">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400"></lucide-icon>
+            </div>
+            <input type="text" [(ngModel)]="overviewMonthSearch" placeholder="Buscar mes (ej. Ene, 2026-05)..."
+              class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 text-xs" />
+          </div>
+        </div>
+        <div class="overflow-auto max-h-[45vh]">
+          <table class="w-full text-left text-sm">
+            <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800 text-gray-400 uppercase text-[10px] font-bold border-b border-gray-100 dark:border-slate-800">
+              <tr>
+                <th class="px-6 py-3">Mes</th>
+                <th class="px-6 py-3 text-right">Entradas</th>
+                <th class="px-6 py-3 text-right">Salidas</th>
+                <th class="px-6 py-3 text-right">Resultado del Mes</th>
+                <th class="px-6 py-3 text-right">Saldo Acumulado</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+              <tr *ngFor="let m of filteredOverviewMonths" class="hover:bg-gray-50 dark:hover:bg-slate-800/50">
+                <td class="px-6 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ formatMonthLabel(m.mes) }}</td>
+                <td class="px-6 py-3 text-right text-emerald-600 dark:text-emerald-400 font-bold">${{ m.entradas | number:'1.2-2' }}</td>
+                <td class="px-6 py-3 text-right text-red-500 font-bold">${{ m.salidas | number:'1.2-2' }}</td>
+                <td class="px-6 py-3 text-right font-bold" [ngClass]="m.saldoMes >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
+                  {{ m.saldoMes >= 0 ? '+' : '' }}${{ m.saldoMes | number:'1.2-2' }}
+                </td>
+                <td class="px-6 py-3 text-right font-black text-navy-800 dark:text-slate-100">${{ m.saldoAcumulado | number:'1.2-2' }}</td>
+              </tr>
+              <tr *ngIf="filteredOverviewMonths.length === 0">
+                <td colspan="5" class="px-6 py-10 text-center text-gray-400 italic">No hay meses registrados aún.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab Control y Auditoría (Score Contable, Alertas y Depuración) -->
+    <div *ngSwitchCase="'audit'" class="space-y-6">
+      <div class="p-4 rounded-2xl bg-brand-500/10 border border-brand-500/20">
+        <p class="text-xs font-black uppercase tracking-wider text-navy-800 dark:text-brand-300">Control Contable, Auditoría y Alertas Automáticas</p>
+        <p class="text-xs text-gray-600 dark:text-slate-300 mt-0.5">
+          Evalúa automáticamente la calidad contable del cliente con 10 pruebas binarias ponderadas (cada prueba otorga su peso solo si se cumple al 100%), detecta alertas críticas/altas/moderadas y lista movimientos pendientes o duplicados para depurar.
+        </p>
+      </div>
+
+      <!-- Score Card -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-navy-800 dark:bg-slate-900 border border-slate-700 text-white p-6 rounded-2xl shadow-xl space-y-4">
+          <div class="flex items-center justify-between">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-gray-300">Score de Calidad Contable</p>
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-black"
+              [ngClass]="accountingQualityScore >= 80 ? 'bg-emerald-500' : accountingQualityScore >= 55 ? 'bg-amber-500' : 'bg-red-500'">
+              {{ accountingQualityLabel }}
+            </span>
+          </div>
+          <h2 class="text-5xl font-black">{{ accountingQualityScore }}%</h2>
+          <div class="w-full h-2.5 bg-white/15 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all"
+              [ngClass]="accountingQualityScore >= 80 ? 'bg-emerald-400' : accountingQualityScore >= 55 ? 'bg-amber-400' : 'bg-red-400'"
+              [style.width.%]="accountingQualityScore"></div>
+          </div>
+          <div class="grid grid-cols-4 gap-2 pt-2 border-t border-white/10 text-center">
+            <div><p class="text-[10px] text-red-300 font-bold">CRÍTICO</p><p class="text-lg font-black">{{ alertCounts.criticas }}</p></div>
+            <div><p class="text-[10px] text-orange-300 font-bold">ALTO</p><p class="text-lg font-black">{{ alertCounts.altas }}</p></div>
+            <div><p class="text-[10px] text-amber-300 font-bold">MOD.</p><p class="text-lg font-black">{{ alertCounts.moderadas }}</p></div>
+            <div><p class="text-[10px] text-emerald-300 font-bold">OK</p><p class="text-lg font-black">{{ alertCounts.normales }}</p></div>
+          </div>
+        </div>
+
+        <!-- Tabla 10 Pruebas de Control -->
+        <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-6 py-4 border-b border-gray-100 dark:border-slate-800 bg-gray-50/40 dark:bg-slate-800/40">
+            <h4 class="font-bold text-navy-800 dark:text-slate-100">Pruebas de Control Contable (Metodología Transparente)</h4>
+          </div>
+          <div class="overflow-auto max-h-[38vh]">
+            <table class="w-full text-left text-xs">
+              <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800 text-gray-400 uppercase text-[10px] font-bold">
+                <tr>
+                  <th class="px-4 py-3">#</th>
+                  <th class="px-4 py-3">Prueba de Control</th>
+                  <th class="px-4 py-3">Resultado</th>
+                  <th class="px-4 py-3 text-right">Peso</th>
+                  <th class="px-4 py-3 text-right">Puntaje</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                <tr *ngFor="let c of controlChecks" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                  <td class="px-4 py-2.5 text-gray-400 font-mono">{{ c.num }}</td>
+                  <td class="px-4 py-2.5">
+                    <p class="font-semibold text-navy-800 dark:text-slate-100">{{ c.prueba }}</p>
+                    <p class="text-[11px] text-gray-400">{{ c.explicacion }}</p>
+                  </td>
+                  <td class="px-4 py-2.5">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                      [ngClass]="c.cumple ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300'">
+                      {{ c.cumple ? 'OK' : 'FALLA' }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-2.5 text-right text-gray-500">{{ c.peso }}%</td>
+                  <td class="px-4 py-2.5 text-right font-bold text-navy-800 dark:text-slate-100">{{ c.puntaje }}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alertas Automáticas -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 dark:border-slate-800 bg-gray-50/40 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="font-bold text-navy-800 dark:text-slate-100">Alertas de Control Interno</h4>
+            <p class="text-[11px] text-gray-400">Calculadas automáticamente sobre tus datos reales con acción recomendada.</p>
+          </div>
+          <div class="relative w-full sm:w-64">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400"></lucide-icon>
+            </div>
+            <input type="text" [(ngModel)]="auditSearch" placeholder="Buscar alerta o módulo..."
+              class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 text-xs" />
+          </div>
+        </div>
+        <div class="overflow-auto max-h-[45vh]">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800 text-gray-400 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="px-4 py-3">Nivel</th>
+                <th class="px-4 py-3">Alerta</th>
+                <th class="px-4 py-3">Valor Detectado</th>
+                <th class="px-4 py-3">Acción Recomendada</th>
+                <th class="px-4 py-3 text-right">Módulo</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+              <tr *ngFor="let a of filteredControlAlerts" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-3">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                    [ngClass]="{
+                      'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300': a.nivel === 'CRÍTICO',
+                      'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300': a.nivel === 'ALTO',
+                      'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300': a.nivel === 'MODERADO',
+                      'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300': a.nivel === 'NORMAL'
+                    }">{{ a.nivel }}</span>
+                </td>
+                <td class="px-4 py-3">
+                  <p class="font-bold text-navy-800 dark:text-slate-100">{{ a.alerta }}</p>
+                  <p class="text-[11px] text-gray-400">{{ a.criterio }}</p>
+                </td>
+                <td class="px-4 py-3 font-bold text-navy-800 dark:text-slate-200 whitespace-nowrap">{{ a.valor }}</td>
+                <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ a.accion }}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                  <button type="button" (click)="goToTab(a.targetTab)"
+                    class="px-3 py-1 rounded-lg bg-navy-800/10 dark:bg-brand-500/20 text-navy-800 dark:text-brand-300 font-bold hover:opacity-80">
+                    Ir a {{ a.modulo }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Detalle de Movimientos Pendientes por Depurar -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 dark:border-slate-800 bg-gray-50/40 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="font-bold text-navy-800 dark:text-slate-100">Detalle de Movimientos Pendientes / Genéricos ({{ pendingOrGenericTransactions.length }})</h4>
+            <p class="text-[11px] text-gray-400">Movimientos con categorías como "Por identificar", "Pendiente" o "Generales" que conviene reclasificar.</p>
+          </div>
+          <div class="relative w-full sm:w-64">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400"></lucide-icon>
+            </div>
+            <input type="text" [(ngModel)]="pendingSearch" placeholder="Buscar pendiente..."
+              class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 text-xs" />
+          </div>
+        </div>
+        <div class="overflow-auto max-h-[42vh]">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800 text-gray-400 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="px-4 py-3">Fecha</th>
+                <th class="px-4 py-3">Descripción</th>
+                <th class="px-4 py-3">Categoría Actual</th>
+                <th class="px-4 py-3">Tipo</th>
+                <th class="px-4 py-3 text-right">Monto</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+              <tr *ngFor="let t of filteredPendingTransactions" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-2.5 text-gray-500 whitespace-nowrap">{{ t.date | date }}</td>
+                <td class="px-4 py-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ t.description }}</td>
+                <td class="px-4 py-2.5 text-amber-600 dark:text-amber-400 font-semibold">{{ t.category }}</td>
+                <td class="px-4 py-2.5">{{ t.tipo }}</td>
+                <td class="px-4 py-2.5 text-right font-bold">${{ t.amount | number:'1.2-2' }}</td>
+              </tr>
+              <tr *ngIf="filteredPendingTransactions.length === 0">
+                <td colspan="5" class="px-6 py-10 text-center text-emerald-600 dark:text-emerald-400 font-semibold">
+                  Excelente: no hay movimientos pendientes de clasificación.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- Tab Documentos -->
     <div *ngSwitchCase="'docs'" class="space-y-6">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace este módulo?</strong> Centraliza facturas, recibos, comprobantes y extractos enviados por el cliente. Puedes aprobar/rechazar archivos o analizarlos en lote con IA para convertirlos en asientos contables.
+      </div>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h3 class="text-lg font-bold text-navy-800 dark:text-slate-100">Documentos del Cliente</h3>
         <div class="flex flex-wrap items-center gap-2">
@@ -399,6 +797,9 @@
 
     <!-- Tab Contabilidad -->
     <div *ngSwitchCase="'accounting'" class="space-y-8">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace Contabilidad (Libro Diario)?</strong> Registra cada ingreso, costo, gasto, activo o pasivo con su fecha y categoría. Se alimenta manualmente, escaneando facturas con IA o desde tus hojas bancarias de Excel (<em>01_BANCA_MENSUAL / Movimientos</em>), y actualiza en vivo el <strong>Estado de Resultados</strong>, <strong>Flujo de Caja</strong> y <strong>Resumen Gerencial</strong>.
+      </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
@@ -694,117 +1095,202 @@
 
     </div>
 
-    <!-- Tab Reports -->
-    <div *ngSwitchCase="'reports'" class="space-y-8 max-w-4xl mx-auto">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold text-navy-800 dark:text-slate-100">Generación de Estados Financieros</h3>
-        <div class="flex gap-2">
-          <button (click)="generateReport()" class="px-4 py-2 text-sm font-semibold text-gray-600 dark:text-slate-300 border border-gray-100 dark:border-slate-700 rounded-xl hover:bg-white dark:hover:bg-slate-800 transition-all shadow-sm flex items-center gap-2">
-            <lucide-icon [img]="Clock" class="w-4 h-4"></lucide-icon>
-            Historial
+    <!-- Tab Reports (Estados Financieros Nivel Excel) -->
+    <div *ngSwitchCase="'reports'" class="space-y-8">
+      <div class="p-4 rounded-2xl bg-brand-500/10 border border-brand-500/20 flex flex-wrap items-center justify-between gap-3">
+        <div class="max-w-3xl">
+          <p class="text-xs font-black uppercase tracking-wider text-navy-800 dark:text-brand-300">Estados Financieros Mensuales y Balance General</p>
+          <p class="text-xs text-gray-600 dark:text-slate-300 mt-0.5">
+            Construidos automáticamente desde tus movimientos reales: <strong>Estado de Resultados Mensual</strong> (Ingresos − Costos Directos = Utilidad Bruta − Gastos Operativos = Utilidad Neta mes a mes) y <strong>Balance General</strong> indicando el origen y estado de cada partida (<em>Determinado, Parcial o Pendiente</em>).
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button (click)="exportExecutiveExcelReport()" class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm flex items-center gap-2 transition-all">
+            <lucide-icon [img]="FileSpreadsheet" class="w-4 h-4"></lucide-icon>
+            Exportar Libro Excel (.xlsx)
           </button>
-          <button (click)="generateReport()" class="px-4 py-2 text-sm font-semibold text-white bg-navy-800 dark:bg-darkbtn rounded-xl hover:bg-navy-900 dark:hover:bg-darkbtn-hover transition-all shadow-lg flex items-center gap-2">
-            <lucide-icon [img]="BarChart" class="w-4 h-4"></lucide-icon>
-            Generar Nuevo
+          <button (click)="descargarBalancePDF()" class="px-4 py-2 text-xs font-bold text-white bg-navy-800 dark:bg-darkbtn hover:bg-navy-900 rounded-xl shadow-sm flex items-center gap-2 transition-all">
+            <lucide-icon [img]="Download" class="w-4 h-4"></lucide-icon>
+            Balance PDF
           </button>
         </div>
       </div>
 
-      <!-- Financial Report Mockup -->
-      <div class="bg-white dark:bg-slate-900 p-12 rounded-[2rem] border border-gray-100 dark:border-slate-800 shadow-2xl space-y-10 relative overflow-hidden">
-        <!-- Background Decoration -->
-        <div class="absolute top-0 right-0 p-12">
-          <div class="h-32 w-32 bg-gray-50 dark:bg-brand-500/10 rounded-full blur-3xl"></div>
-        </div>
-
-        <div class="flex justify-between items-start relative">
+      <!-- 1. MATRIZ MENSUAL DE ESTADO DE RESULTADOS (igual a 07_ESTADO_RESULTADOS / SERPUSA) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 dark:border-slate-800 bg-gray-50/40 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h4 class="text-3xl font-black text-navy-800 dark:text-slate-100 tracking-tighter">Balance General</h4>
-            <p class="text-gray-400 dark:text-slate-400 font-medium uppercase tracking-[0.3em] text-[10px] mt-1">Al {{ today | date:'mediumDate' }}</p>
+            <h3 class="text-base font-black text-navy-800 dark:text-slate-100">Estado de Resultados Mensual Detallado</h3>
+            <p class="text-[11px] text-gray-500 dark:text-slate-400">
+              {{ datos?.nombre }} · Base efectivo / contable · {{ pnlMonths.length }} mes(es) con datos
+            </p>
           </div>
-          <div class="text-right">
-            <p class="font-bold text-navy-800 dark:text-slate-100">FinanzaPro Accountants</p>
-            <p class="text-xs text-gray-400 dark:text-slate-400">Certificado No. 8829-11</p>
+          <div class="relative w-full sm:w-64">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400"></lucide-icon>
+            </div>
+            <input type="text" [(ngModel)]="pnlSearch" placeholder="Filtrar partida o categoría..."
+              class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 text-xs" />
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-16 relative">
-          <!-- Activos -->
-          <div class="space-y-6">
-            <h5 class="text-xs font-black text-gray-400 dark:text-slate-400 uppercase tracking-widest border-b border-gray-100 dark:border-slate-800 pb-2">Activos</h5>
-            <div class="space-y-4">
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-600 dark:text-slate-300 font-medium">Caja y Bancos</span>
-                <span class="font-bold text-navy-800 dark:text-slate-100">${{ cajaYBancos | number }}</span>
-              </div>
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-600 dark:text-slate-300 font-medium">Cuentas por Cobrar</span>
-                <span class="font-bold text-navy-800 dark:text-slate-100">${{ totalPorCobrar | number }}</span>
-              </div>
-              <div class="flex justify-between text-sm">
-                <span class="text-gray-600 dark:text-slate-300 font-medium">Equipos y Mobiliario</span>
-                <span class="font-bold text-navy-800 dark:text-slate-100">${{ totalAssets | number }}</span>
-              </div>
-              <div class="pt-4 border-t border-gray-50 dark:border-slate-800 flex justify-between">
-                <span class="font-black text-navy-800 dark:text-slate-100 uppercase text-[11px]">Total Activos</span>
-                <span class="font-black text-navy-800 dark:text-slate-100">${{ totalActivosBalance | number }}</span>
-              </div>
-            </div>
+        <div *ngIf="transactions.length === 0" class="py-12 text-center text-xs text-gray-400 italic">
+          No hay movimientos registrados todavía. Importa un Excel o agrega movimientos en Contabilidad para ver la matriz mensual.
+        </div>
+
+        <div *ngIf="transactions.length > 0" class="overflow-auto max-h-[60vh]">
+          <table class="w-full text-xs text-left whitespace-nowrap">
+            <thead class="sticky top-0 z-20 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 uppercase text-[10px] font-bold border-b border-gray-200 dark:border-slate-700">
+              <tr>
+                <th class="px-4 py-3 sticky left-0 z-30 bg-gray-100 dark:bg-slate-800 min-w-[230px]">Concepto / Categoría</th>
+                <th *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-3 text-right">{{ formatMonthLabel(m) }}</th>
+                <th class="px-4 py-3 text-right bg-gray-200/60 dark:bg-slate-700/60">Acumulado</th>
+                <th class="px-3 py-3 text-right">% Ing.</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+              <!-- INGRESOS -->
+              <tr class="bg-emerald-50/70 dark:bg-emerald-500/10">
+                <td [attr.colspan]="pnlMonthlyMatrix.months.length + 3" class="px-4 py-2 font-black text-emerald-700 dark:text-emerald-300 uppercase tracking-wider text-[10px]">
+                  INGRESOS
+                </td>
+              </tr>
+              <tr *ngFor="let r of pnlMonthlyMatrix.incomeRows" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-2 sticky left-0 bg-white dark:bg-slate-900 font-medium text-navy-800 dark:text-slate-200 pl-6">{{ r.nombre }}</td>
+                <td *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-2 text-right text-gray-600 dark:text-slate-300">
+                  {{ (r.byMonth[m] || 0) !== 0 ? ('$' + (r.byMonth[m] | number:'1.2-2')) : '—' }}
+                </td>
+                <td class="px-4 py-2 text-right font-bold text-navy-800 dark:text-slate-100 bg-gray-50/60 dark:bg-slate-800/40">${{ r.total | number:'1.2-2' }}</td>
+                <td class="px-3 py-2 text-right text-gray-500">{{ totalIngresos > 0 ? ((r.total / totalIngresos) * 100 | number:'1.1-1') : '0.0' }}%</td>
+              </tr>
+              <tr class="bg-emerald-100/50 dark:bg-emerald-500/15 font-black text-emerald-800 dark:text-emerald-300">
+                <td class="px-4 py-2.5 sticky left-0 bg-emerald-100/80 dark:bg-slate-800">TOTAL INGRESOS</td>
+                <td *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-2.5 text-right">${{ pnlMonthlyMatrix.incomeByMonth[m] | number:'1.2-2' }}</td>
+                <td class="px-4 py-2.5 text-right">${{ totalIngresos | number:'1.2-2' }}</td>
+                <td class="px-3 py-2.5 text-right">100.0%</td>
+              </tr>
+
+              <!-- COSTOS DIRECTOS -->
+              <ng-container *ngIf="pnlMonthlyMatrix.costRows.length > 0">
+                <tr class="bg-amber-50/70 dark:bg-amber-500/10">
+                  <td [attr.colspan]="pnlMonthlyMatrix.months.length + 3" class="px-4 py-2 font-black text-amber-700 dark:text-amber-300 uppercase tracking-wider text-[10px]">
+                    COSTOS DIRECTOS
+                  </td>
+                </tr>
+                <tr *ngFor="let r of pnlMonthlyMatrix.costRows" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                  <td class="px-4 py-2 sticky left-0 bg-white dark:bg-slate-900 font-medium text-navy-800 dark:text-slate-200 pl-6">{{ r.nombre }}</td>
+                  <td *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-2 text-right text-gray-600 dark:text-slate-300">
+                    {{ (r.byMonth[m] || 0) !== 0 ? ('$' + (r.byMonth[m] | number:'1.2-2')) : '—' }}
+                  </td>
+                  <td class="px-4 py-2 text-right font-bold text-navy-800 dark:text-slate-100 bg-gray-50/60 dark:bg-slate-800/40">${{ r.total | number:'1.2-2' }}</td>
+                  <td class="px-3 py-2 text-right text-gray-500">{{ totalIngresos > 0 ? ((r.total / totalIngresos) * 100 | number:'1.1-1') : '0.0' }}%</td>
+                </tr>
+                <tr class="bg-amber-100/50 dark:bg-amber-500/15 font-black text-amber-800 dark:text-amber-300">
+                  <td class="px-4 py-2.5 sticky left-0 bg-amber-100/80 dark:bg-slate-800">TOTAL COSTOS DIRECTOS</td>
+                  <td *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-2.5 text-right">${{ pnlMonthlyMatrix.costByMonth[m] | number:'1.2-2' }}</td>
+                  <td class="px-4 py-2.5 text-right">${{ totalCostos | number:'1.2-2' }}</td>
+                  <td class="px-3 py-2.5 text-right">{{ totalIngresos > 0 ? ((totalCostos / totalIngresos) * 100 | number:'1.1-1') : '0.0' }}%</td>
+                </tr>
+                <tr class="bg-blue-50/70 dark:bg-blue-500/15 font-black text-navy-800 dark:text-blue-200">
+                  <td class="px-4 py-2.5 sticky left-0 bg-blue-50 dark:bg-slate-800">UTILIDAD BRUTA</td>
+                  <td *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-2.5 text-right">${{ pnlMonthlyMatrix.grossProfitByMonth[m] | number:'1.2-2' }}</td>
+                  <td class="px-4 py-2.5 text-right">${{ utilidadBruta | number:'1.2-2' }}</td>
+                  <td class="px-3 py-2.5 text-right">{{ margenBrutoPct }}%</td>
+                </tr>
+              </ng-container>
+
+              <!-- GASTOS OPERATIVOS -->
+              <tr class="bg-red-50/70 dark:bg-red-500/10">
+                <td [attr.colspan]="pnlMonthlyMatrix.months.length + 3" class="px-4 py-2 font-black text-red-700 dark:text-red-300 uppercase tracking-wider text-[10px]">
+                  GASTOS OPERATIVOS
+                </td>
+              </tr>
+              <tr *ngFor="let r of pnlMonthlyMatrix.expenseRows" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-2 sticky left-0 bg-white dark:bg-slate-900 font-medium text-navy-800 dark:text-slate-200 pl-6">{{ r.nombre }}</td>
+                <td *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-2 text-right text-gray-600 dark:text-slate-300">
+                  {{ (r.byMonth[m] || 0) !== 0 ? ('$' + (r.byMonth[m] | number:'1.2-2')) : '—' }}
+                </td>
+                <td class="px-4 py-2 text-right font-bold text-navy-800 dark:text-slate-100 bg-gray-50/60 dark:bg-slate-800/40">${{ r.total | number:'1.2-2' }}</td>
+                <td class="px-3 py-2 text-right text-gray-500">{{ totalIngresos > 0 ? ((r.total / totalIngresos) * 100 | number:'1.1-1') : '0.0' }}%</td>
+              </tr>
+              <tr class="bg-red-100/50 dark:bg-red-500/15 font-black text-red-800 dark:text-red-300">
+                <td class="px-4 py-2.5 sticky left-0 bg-red-100/80 dark:bg-slate-800">TOTAL GASTOS OPERATIVOS</td>
+                <td *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-2.5 text-right">${{ pnlMonthlyMatrix.expenseByMonth[m] | number:'1.2-2' }}</td>
+                <td class="px-4 py-2.5 text-right">${{ totalGastos | number:'1.2-2' }}</td>
+                <td class="px-3 py-2.5 text-right">{{ totalIngresos > 0 ? ((totalGastos / totalIngresos) * 100 | number:'1.1-1') : '0.0' }}%</td>
+              </tr>
+
+              <!-- UTILIDAD NETA -->
+              <tr class="bg-navy-800 dark:bg-slate-800 text-white font-black">
+                <td class="px-4 py-3 sticky left-0 bg-navy-800 dark:bg-slate-800">UTILIDAD / PÉRDIDA NETA</td>
+                <td *ngFor="let m of pnlMonthlyMatrix.months" class="px-3 py-3 text-right"
+                  [ngClass]="pnlMonthlyMatrix.netProfitByMonth[m] >= 0 ? 'text-emerald-300' : 'text-red-300'">
+                  {{ pnlMonthlyMatrix.netProfitByMonth[m] >= 0 ? '+' : '' }}${{ pnlMonthlyMatrix.netProfitByMonth[m] | number:'1.2-2' }}
+                </td>
+                <td class="px-4 py-3 text-right" [ngClass]="utilidadNeta >= 0 ? 'text-emerald-300' : 'text-red-300'">
+                  {{ utilidadNeta >= 0 ? '+' : '' }}${{ utilidadNeta | number:'1.2-2' }}
+                </td>
+                <td class="px-3 py-3 text-right">{{ margenNetoPct }}%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2. BALANCE GENERAL DETALLADO CON ORIGEN Y ESTADO (igual a 06_BALANCE_GENERAL) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 dark:border-slate-800 bg-gray-50/40 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-black text-navy-800 dark:text-slate-100">Balance General — Estado de Situación Financiera</h3>
+            <p class="text-[11px] text-gray-500 dark:text-slate-400">
+              Al {{ today | date:'mediumDate' }} · Cada partida muestra exactamente su origen de datos y si está Determinada, Parcial o Pendiente (nunca se inventan cifras faltantes).
+            </p>
           </div>
-
-          <!-- Pasivos & Patrimonio -->
-          <div class="space-y-10">
-            <div class="space-y-6">
-              <h5 class="text-xs font-black text-gray-400 dark:text-slate-400 uppercase tracking-widest border-b border-gray-100 dark:border-slate-800 pb-2">Pasivos</h5>
-              <div class="space-y-4">
-                <div class="flex justify-between text-sm">
-                  <span class="text-gray-600 dark:text-slate-300 font-medium">Deudas Corto Plazo</span>
-                  <span class="font-bold text-navy-800 dark:text-slate-100">${{ totalLiabilities | number }}</span>
-                </div>
-                <div class="flex justify-between text-sm">
-                  <span class="text-gray-600 dark:text-slate-300 font-medium">Impuestos por Pagar</span>
-                  <span class="font-bold text-navy-800 dark:text-slate-100">${{ impuestosPorPagarBalance | number }}</span>
-                </div>
-                <div class="pt-4 border-t border-gray-50 dark:border-slate-800 flex justify-between">
-                  <span class="font-black text-navy-800 dark:text-slate-100 uppercase text-[11px]">Total Pasivos</span>
-                  <span class="font-black text-navy-800 dark:text-slate-100">${{ totalPasivosBalance | number }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="space-y-6">
-              <h5 class="text-xs font-black text-gray-400 dark:text-slate-400 uppercase tracking-widest border-b border-gray-100 dark:border-slate-800 pb-2">Patrimonio</h5>
-              <div class="space-y-4">
-                <div class="flex justify-between text-sm">
-                  <span class="text-gray-600 dark:text-slate-300 font-medium">Resultados Acumulados</span>
-                  <span class="font-bold text-navy-800 dark:text-slate-100">${{ utilidadNeta | number }}</span>
-                </div>
-                <div class="pt-4 border-t border-gray-50 dark:border-slate-800 flex justify-between">
-                  <span class="font-black text-navy-800 dark:text-slate-100 uppercase text-[11px]">Total Patrimonio</span>
-                  <span class="font-black text-navy-800 dark:text-slate-100">${{ patrimonioBalance | number }}</span>
-                </div>
-              </div>
-            </div>
+          <div class="flex gap-4 text-xs">
+            <div><span class="text-gray-400 block text-[10px] uppercase font-bold">Total Activos</span><span class="font-black text-navy-800 dark:text-slate-100">${{ totalActivosBalance | number:'1.2-2' }}</span></div>
+            <div><span class="text-gray-400 block text-[10px] uppercase font-bold">Total Pasivos</span><span class="font-black text-red-500">${{ totalPasivosBalance | number:'1.2-2' }}</span></div>
+            <div><span class="text-gray-400 block text-[10px] uppercase font-bold">Patrimonio Neto</span><span class="font-black text-emerald-600 dark:text-emerald-400">${{ patrimonioBalance | number:'1.2-2' }}</span></div>
           </div>
         </div>
-        <p class="text-[10px] text-gray-400 dark:text-slate-400 italic relative">
-          Cuentas por Cobrar viene de Facturación, Impuestos por Pagar del último cálculo en el tab Impuestos, y Caja y Bancos del saldo acumulado en Flujo de Caja.
-        </p>
 
-        <div class="pt-10 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <lucide-icon [img]="CheckCircle" class="w-4 h-4 text-green-500"></lucide-icon>
-            <span class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider">Documento Verificado por Sistema</span>
-          </div>
-          <button (click)="descargarBalancePDF()" class="px-6 py-2.5 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs font-bold transition-all flex items-center gap-2">
-            <lucide-icon [img]="Download" class="w-4 h-4"></lucide-icon>
-            Descargar PDF
-          </button>
+        <div class="overflow-auto max-h-[55vh]">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800 text-gray-400 uppercase text-[10px] font-bold border-b border-gray-100 dark:border-slate-800">
+              <tr>
+                <th class="px-4 py-3">Sección</th>
+                <th class="px-4 py-3">Código</th>
+                <th class="px-4 py-3">Cuenta / Partida</th>
+                <th class="px-4 py-3 text-right">Saldo</th>
+                <th class="px-4 py-3">Origen del Dato</th>
+                <th class="px-4 py-3">Estado</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+              <tr *ngFor="let row of balanceSheetRows" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-3 font-black text-[10px] uppercase text-gray-500">{{ row.section }}</td>
+                <td class="px-4 py-3 font-mono text-gray-400">{{ row.codigo }}</td>
+                <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ row.cuenta }}</td>
+                <td class="px-4 py-3 text-right font-bold text-navy-800 dark:text-slate-100">${{ row.monto | number:'1.2-2' }}</td>
+                <td class="px-4 py-3 text-gray-500 dark:text-slate-400">{{ row.origen }}</td>
+                <td class="px-4 py-3">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                    [ngClass]="{
+                      'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300': row.estado === 'DETERMINADO',
+                      'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300': row.estado === 'PARCIAL',
+                      'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400': row.estado === 'PENDIENTE'
+                    }">{{ row.estado }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
     <!-- Tab Categorías -->
     <div *ngSwitchCase="'categories'" class="space-y-6">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace Categorías (Catálogo Contable)?</strong> Define el plan de cuentas del cliente (<em>Ingresos, Costos, Gastos, Activos, Pasivos y Patrimonio</em>). Puedes importar tu hoja <em>02_CATALOGO_CONTABLE / Catálogo</em> desde Excel y la IA la usará para clasificar automáticamente tus movimientos.
+      </div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
         <!-- Formulario siempre visible -->
@@ -989,6 +1475,9 @@
 
     <!-- Tab Facturación + Cuentas por Cobrar -->
     <div *ngSwitchCase="'invoices'" class="space-y-6">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace Facturación (CxC)?</strong> Controla facturas emitidas, cobros pendientes y antigüedad de cartera (0–30, 31–60, 61–90 y +90 días). Se llena desde la hoja <em>11_CXC</em> del Excel o manualmente, y alimenta automáticamente <strong>Cuentas por Cobrar</strong> en el Balance General.
+      </div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
         <!-- Formulario -->
@@ -1168,6 +1657,9 @@
 
     <!-- Tab Nómina -->
     <div *ngSwitchCase="'payroll'" class="space-y-6">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace Nómina (Planilla)?</strong> Administra colaboradores activos, salarios base, deducciones (CSS, Seguro Educativo, ISR) e historial de pagos quincenales o mensuales. Se alimenta desde la hoja <em>09_PLANILLA</em> del Excel o de forma manual.
+      </div>
       <div class="flex gap-2">
         <button (click)="payrollSubView = 'empleados'"
           [ngClass]="payrollSubView === 'empleados' ? 'bg-navy-800 text-white dark:bg-darkbtn' : 'bg-gray-50 text-gray-500 dark:bg-slate-800 dark:text-slate-300'"
@@ -1374,6 +1866,9 @@
 
     <!-- Tab Impuestos -->
     <div *ngSwitchCase="'taxes'" class="space-y-8">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace Impuestos?</strong> Configura tasas de IVA/ITBMS y retención, calcula impuestos del período y lleva el registro oficial de declaraciones y pagos (hoja <em>10_IMPUESTOS</em> del Excel), reflejando saldos pendientes en el Balance General.
+      </div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div class="lg:col-span-1 space-y-4">
           <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-3">
@@ -1550,6 +2045,9 @@
 
     <!-- Tab CxP (Proveedores) -->
     <div *ngSwitchCase="'payables'" class="space-y-6">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace CxP (Proveedores)?</strong> Registra facturas por pagar a proveedores, montos abonados, saldos pendientes y vencimientos (hoja <em>12_CXP</em> del Excel), sumándose automáticamente a los <strong>Pasivos</strong> del Balance General.
+      </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="bg-navy-800 dark:bg-slate-800/90 text-white p-5 rounded-2xl shadow-lg">
           <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total por Pagar</p>
@@ -1662,6 +2160,9 @@
 
     <!-- Tab Activos Fijos -->
     <div *ngSwitchCase="'assets'" class="space-y-6">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace Activos Fijos?</strong> Controla equipos, vehículos y mobiliario (hoja <em>13_ACTIVOS_FIJOS</em> del Excel), calcula automáticamente la depreciación mensual en línea recta y lleva el valor neto en libros directo al Balance General.
+      </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="bg-navy-800 dark:bg-slate-800/90 text-white p-5 rounded-2xl shadow-lg">
           <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Costo Total Activos</p>
@@ -1766,6 +2267,9 @@
 
     <!-- Tab Flujo de Caja -->
     <div *ngSwitchCase="'cashflow'" class="space-y-6">
+      <div class="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-300">
+        <strong>¿Qué hace Flujo de Caja?</strong> Agrupa mes a mes todas las entradas (ingresos y cobros) frente a las salidas (costos, gastos y nómina), mostrando el saldo neto mensual y la evolución de liquidez acumulada igual a la hoja <em>08_FLUJO_CAJA</em> del Excel.
+      </div>
       <div class="bg-navy-800 dark:bg-slate-800/90 dark:border dark:border-slate-700 text-white p-6 rounded-2xl shadow-xl">
         <p class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-[0.2em]">Saldo Acumulado Total</p>
         <h2 class="text-4xl font-bold" [ngClass]="saldoAcumuladoTotal >= 0 ? 'text-white' : 'text-red-400'">

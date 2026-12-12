@@ -42,6 +42,7 @@ import {
   ParsedExcelWorkbook
 } from '../../services/excel-ai.service';
 import { firstValueFrom } from 'rxjs';
+import * as XLSX from 'xlsx';
 
 @Component({
   selector: 'app-client-detail',
@@ -54,7 +55,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   client: Client | undefined;
   documents: Document[] = [];
   transactions: Transaction[] = [];
-  activeTab = 'docs'; // docs, accounting, reports
+  activeTab = 'overview'; // overview, docs, accounting, reports, categories, invoices, payables, assets, payroll, taxes, cashflow, audit
   today = new Date();
   public ids:any
   public datos:any
@@ -103,6 +104,10 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   payableSearch = '';
   assetSearch = '';
   taxDeclSearch = '';
+  pnlSearch = '';
+  auditSearch = '';
+  pendingSearch = '';
+  overviewMonthSearch = '';
   excelSearchTerm = '';
 
   // Cuentas por Pagar (CxP)
@@ -261,6 +266,14 @@ newCategory: any;
     this.obtenercliente();
     this.documentos();
     this.getCategoriesByTipo();
+    this.getmovimientos();
+    this.getFacturas();
+    this.getCxp();
+    this.getActivosFijos();
+    this.getEmpleados();
+    this.getPagosNomina();
+    this.getConfigImpuestos();
+    this.getDeclaracionesImpuestos();
     this.getProcesoContable();
     this.evaluarProcesoConIa(true);
     this.dataService.getCategoriesByClient(this.ids).subscribe(cats => {
@@ -900,12 +913,32 @@ public datas:any
     return this.transactions.filter(t => t.tipo === 'Ingreso').reduce((acc, t) => acc + t.amount, 0);
   }
 
+  get totalCostos() {
+    return this.transactions.filter(t => String(t.tipo) === 'Costo').reduce((acc, t) => acc + t.amount, 0);
+  }
+
   get totalGastos() {
     return this.transactions.filter(t => t.tipo === 'Gasto').reduce((acc, t) => acc + t.amount, 0);
   }
 
+  get totalCostosYGastos() {
+    return this.totalCostos + this.totalGastos;
+  }
+
+  get utilidadBruta() {
+    return this.totalIngresos - this.totalCostos;
+  }
+
   get utilidadNeta() {
-    return this.totalIngresos - this.totalGastos;
+    return this.totalIngresos - this.totalCostos - this.totalGastos;
+  }
+
+  get margenBrutoPct(): number {
+    return this.totalIngresos > 0 ? Math.round((this.utilidadBruta / this.totalIngresos) * 1000) / 10 : 0;
+  }
+
+  get margenNetoPct(): number {
+    return this.totalIngresos > 0 ? Math.round((this.utilidadNeta / this.totalIngresos) * 1000) / 10 : 0;
   }
 
   get totalBalance() {
@@ -926,7 +959,19 @@ public datas:any
     this.transactions.filter(t => t.tipo === 'Ingreso').forEach(t => {
       grouped[t.category] = (grouped[t.category] || 0) + t.amount;
     });
-    return Object.entries(grouped).map(([nombre, total]) => ({ nombre, total }));
+    return Object.entries(grouped)
+      .map(([nombre, total]) => ({ nombre, total }))
+      .sort((a, b) => b.total - a.total);
+  }
+
+  get estadoCostos(): { nombre: string; total: number }[] {
+    const grouped: { [k: string]: number } = {};
+    this.transactions.filter(t => String(t.tipo) === 'Costo').forEach(t => {
+      grouped[t.category] = (grouped[t.category] || 0) + t.amount;
+    });
+    return Object.entries(grouped)
+      .map(([nombre, total]) => ({ nombre, total }))
+      .sort((a, b) => b.total - a.total);
   }
 
   get estadoGastos(): { nombre: string; total: number }[] {
@@ -934,7 +979,9 @@ public datas:any
     this.transactions.filter(t => t.tipo === 'Gasto').forEach(t => {
       grouped[t.category] = (grouped[t.category] || 0) + t.amount;
     });
-    return Object.entries(grouped).map(([nombre, total]) => ({ nombre, total }));
+    return Object.entries(grouped)
+      .map(([nombre, total]) => ({ nombre, total }))
+      .sort((a, b) => b.total - a.total);
   }
 
   // ============ Facturación / Cuentas por Cobrar ============
@@ -1307,7 +1354,10 @@ public datas:any
   onReportsTab() {
     this.getmovimientos();
     this.getFacturas();
+    this.getCxp();
+    this.getActivosFijos();
     this.getPagosNomina();
+    this.getDeclaracionesImpuestos();
   }
 
   get cajaYBancos(): number {
@@ -1315,19 +1365,595 @@ public datas:any
   }
 
   get totalActivosBalance(): number {
-    return this.cajaYBancos + this.totalPorCobrar + this.totalAssets;
+    return this.cajaYBancos + this.totalPorCobrar + this.totalValorLibros + this.totalAssets;
+  }
+
+  get totalImpuestosDeclaradosPendientes(): number {
+    return this.taxDeclarations
+      .filter(d => d.estado !== 'Pagado')
+      .reduce((acc, d) => acc + Math.max(0, d.monto_declarado - d.monto_pagado), 0);
   }
 
   get impuestosPorPagarBalance(): number {
-    return this.taxResult && !this.taxResult.saldo_a_favor ? Number(this.taxResult.total_a_pagar) : 0;
+    const calc = this.taxResult && !this.taxResult.saldo_a_favor ? Number(this.taxResult.total_a_pagar) : 0;
+    return this.totalImpuestosDeclaradosPendientes > 0 ? this.totalImpuestosDeclaradosPendientes : calc;
   }
 
   get totalPasivosBalance(): number {
-    return this.totalLiabilities + this.impuestosPorPagarBalance;
+    return this.totalPorPagar + this.totalLiabilities + this.impuestosPorPagarBalance;
   }
 
   get patrimonioBalance(): number {
     return this.totalActivosBalance - this.totalPasivosBalance;
+  }
+
+  // ============ Motor Gerencial, Matriz Mensual y Control Contable (Nivel Excel) ============
+
+  formatMonthLabel(ym: string): string {
+    const [y, m] = (ym || '').split('-');
+    const names = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const idx = Number(m) - 1;
+    return idx >= 0 && idx < 12 ? `${names[idx]} ${y}` : ym;
+  }
+
+  get pnlMonths(): string[] {
+    const set = new Set<string>();
+    this.transactions.forEach(t => {
+      if (t.date && t.date.length >= 7) set.add(t.date.slice(0, 7));
+    });
+    return Array.from(set).sort();
+  }
+
+  get pnlMonthlyMatrix() {
+    const months = this.pnlMonths;
+    const q = this.pnlSearch.trim().toLowerCase();
+
+    const buildRows = (filterFn: (t: Transaction) => boolean) => {
+      const catMap: Record<string, { nombre: string; byMonth: Record<string, number>; total: number }> = {};
+      this.transactions.filter(filterFn).forEach(t => {
+        const key = t.category || 'Sin categoría';
+        const m = (t.date || '').slice(0, 7);
+        if (!catMap[key]) catMap[key] = { nombre: key, byMonth: {}, total: 0 };
+        if (m) catMap[key].byMonth[m] = (catMap[key].byMonth[m] || 0) + t.amount;
+        catMap[key].total += t.amount;
+      });
+      return Object.values(catMap)
+        .filter(r => !q || r.nombre.toLowerCase().includes(q))
+        .sort((a, b) => b.total - a.total);
+    };
+
+    const incomeRows = buildRows(t => t.tipo === 'Ingreso');
+    const costRows = buildRows(t => String(t.tipo) === 'Costo');
+    const expenseRows = buildRows(t => t.tipo === 'Gasto');
+
+    const sumByMonth = (filterFn: (t: Transaction) => boolean) => {
+      const res: Record<string, number> = {};
+      months.forEach(m => (res[m] = 0));
+      this.transactions.filter(filterFn).forEach(t => {
+        const m = (t.date || '').slice(0, 7);
+        if (m in res) res[m] += t.amount;
+      });
+      return res;
+    };
+
+    const incomeByMonth = sumByMonth(t => t.tipo === 'Ingreso');
+    const costByMonth = sumByMonth(t => String(t.tipo) === 'Costo');
+    const expenseByMonth = sumByMonth(t => t.tipo === 'Gasto');
+    const grossProfitByMonth: Record<string, number> = {};
+    const netProfitByMonth: Record<string, number> = {};
+    const netMarginByMonth: Record<string, number> = {};
+
+    months.forEach(m => {
+      grossProfitByMonth[m] = (incomeByMonth[m] || 0) - (costByMonth[m] || 0);
+      netProfitByMonth[m] = grossProfitByMonth[m] - (expenseByMonth[m] || 0);
+      netMarginByMonth[m] = incomeByMonth[m] > 0
+        ? Math.round((netProfitByMonth[m] / incomeByMonth[m]) * 1000) / 10
+        : 0;
+    });
+
+    return {
+      months,
+      incomeRows,
+      costRows,
+      expenseRows,
+      incomeByMonth,
+      costByMonth,
+      expenseByMonth,
+      grossProfitByMonth,
+      netProfitByMonth,
+      netMarginByMonth
+    };
+  }
+
+  get avgMonthlyExpense(): number {
+    const mCount = Math.max(1, this.pnlMonths.length);
+    return this.totalCostosYGastos / mCount;
+  }
+
+  get cashCoverageMonths(): number {
+    if (this.avgMonthlyExpense <= 0) return 0;
+    return Math.round((this.cajaYBancos / this.avgMonthlyExpense) * 10) / 10;
+  }
+
+  get deficitMonthsCount(): number {
+    return this.cashFlowByMonth.filter(m => m.saldoMes < 0).length;
+  }
+
+  get maxMonthlyBarValue(): number {
+    const vals = this.cashFlowByMonth.flatMap(m => [m.entradas, m.salidas]);
+    return Math.max(1, ...vals);
+  }
+
+  get filteredOverviewMonths() {
+    const q = this.overviewMonthSearch.trim().toLowerCase();
+    const list = this.cashFlowByMonth;
+    if (!q) return list;
+    return list.filter(m => m.mes.toLowerCase().includes(q) || this.formatMonthLabel(m.mes).toLowerCase().includes(q));
+  }
+
+  get topExpenseCategories(): { nombre: string; total: number; pct: number }[] {
+    const combined = [...this.estadoCostos, ...this.estadoGastos].sort((a, b) => b.total - a.total);
+    const denom = Math.max(1, this.totalCostosYGastos);
+    return combined.slice(0, 6).map(item => ({
+      nombre: item.nombre,
+      total: item.total,
+      pct: Math.round((item.total / denom) * 1000) / 10
+    }));
+  }
+
+  get topIncomeCategories(): { nombre: string; total: number; pct: number }[] {
+    const denom = Math.max(1, this.totalIngresos);
+    return this.estadoIngresos.slice(0, 6).map(item => ({
+      nombre: item.nombre,
+      total: item.total,
+      pct: Math.round((item.total / denom) * 1000) / 10
+    }));
+  }
+
+  get executiveNarrative(): { title: string; summary: string; liquidityNote: string; actionNote: string } {
+    const monthsCount = this.cashFlowByMonth.length;
+    if (this.transactions.length === 0) {
+      return {
+        title: 'Sin movimientos contables cargados todavía',
+        summary: 'Sube uno o más archivos Excel con el botón superior "Importar Excel con IA" o registra asientos manuales en Contabilidad para activar el tablero ejecutivo, los estados mensuales y el control de auditoría.',
+        liquidityNote: 'Una vez cargados los movimientos bancarios, el sistema calculará automáticamente la liquidez, meses de cobertura de gasto y resultados mensuales.',
+        actionNote: 'Paso recomendado: importa tu libro financiero de Excel o carga primero el catálogo de cuentas.'
+      };
+    }
+
+    const resWord = this.utilidadNeta >= 0 ? 'Utilidad acumulada positiva' : 'Pérdida acumulada';
+    const title = `${resWord} de $${Math.abs(this.utilidadNeta).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Margen ${this.margenNetoPct}% · ${this.deficitMonthsCount} de ${monthsCount} meses en déficit`;
+
+    const summary = `Durante los ${monthsCount} mes(es) registrados se generaron ingresos por $${this.totalIngresos.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} frente a costos y gastos por $${this.totalCostosYGastos.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`;
+
+    const liquidityNote = this.cashCoverageMonths >= 3
+      ? `Liquidez sólida: la caja actual ($${this.cajaYBancos.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) cubre ${this.cashCoverageMonths} meses de gasto operativo promedio (meta gerencial: 3 meses).`
+      : `Atención a la liquidez: la caja actual ($${this.cajaYBancos.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) cubre ${this.cashCoverageMonths} meses de gasto operativo promedio (por debajo de la meta recomendada de 3 meses).`;
+
+    const pendingCount = this.pendingOrGenericTransactions.length;
+    const actionNote = pendingCount > 0
+      ? `Hay ${pendingCount} movimiento(s) en categorías genéricas o pendientes de identificar. Revisa la pestaña "Control y Auditoría" para depurarlos y elevar el score contable (${this.accountingQualityScore}%).`
+      : `Clasificación limpia. Score de calidad contable actual: ${this.accountingQualityScore}% (${this.accountingQualityLabel}).`;
+
+    return { title, summary, liquidityNote, actionNote };
+  }
+
+  get balanceSheetRows(): {
+    section: 'ACTIVOS' | 'PASIVOS' | 'PATRIMONIO';
+    codigo: string;
+    cuenta: string;
+    monto: number;
+    origen: string;
+    estado: 'DETERMINADO' | 'PARCIAL' | 'PENDIENTE';
+  }[] {
+    return [
+      {
+        section: 'ACTIVOS',
+        codigo: '1101',
+        cuenta: 'Caja y Bancos (flujo neto acumulado)',
+        monto: this.cajaYBancos,
+        origen: this.transactions.length > 0 ? 'Flujo acumulado de movimientos bancarios' : 'Sin movimientos cargados',
+        estado: this.transactions.length > 0 ? 'DETERMINADO' : 'PENDIENTE'
+      },
+      {
+        section: 'ACTIVOS',
+        codigo: '1201',
+        cuenta: 'Cuentas por Cobrar a Clientes (CxC)',
+        monto: this.totalPorCobrar,
+        origen: this.invoices.length > 0 ? `${this.facturasPendientesOVencidas.length} factura(s) pendientes/vencidas en módulo CxC` : 'Módulo Facturación (CxC) vacío',
+        estado: this.invoices.length > 0 ? 'DETERMINADO' : 'PENDIENTE'
+      },
+      {
+        section: 'ACTIVOS',
+        codigo: '1300',
+        cuenta: 'Otros Activos / Cuentas Relacionadas',
+        monto: this.totalAssets,
+        origen: this.totalAssets > 0 ? 'Movimientos clasificados como Activo en Contabilidad' : 'Sin movimientos de tipo Activo',
+        estado: this.totalAssets > 0 ? 'PARCIAL' : 'PENDIENTE'
+      },
+      {
+        section: 'ACTIVOS',
+        codigo: '1501',
+        cuenta: 'Activos Fijos Netos (valor en libros)',
+        monto: this.totalValorLibros,
+        origen: this.fixedAssets.length > 0 ? `${this.fixedAssets.length} activo(s) menos depreciación acumulada ($${this.totalDepAcumulada.toFixed(2)})` : 'Módulo Activos Fijos sin registros',
+        estado: this.fixedAssets.length > 0 ? 'DETERMINADO' : 'PENDIENTE'
+      },
+      {
+        section: 'PASIVOS',
+        codigo: '2101',
+        cuenta: 'Cuentas por Pagar a Proveedores (CxP)',
+        monto: this.totalPorPagar,
+        origen: this.payables.length > 0 ? `${this.payables.filter(p => p.estado !== 'Pagada').length} obligación(es) pendientes en módulo CxP` : 'Módulo CxP sin registros',
+        estado: this.payables.length > 0 ? 'DETERMINADO' : 'PENDIENTE'
+      },
+      {
+        section: 'PASIVOS',
+        codigo: '2150',
+        cuenta: 'Impuestos por Pagar (ITBMS / ISR)',
+        monto: this.impuestosPorPagarBalance,
+        origen: this.taxDeclarations.length > 0 ? 'Declaraciones fiscales pendientes en módulo Impuestos' : (this.taxResult ? 'Cálculo fiscal del período' : 'Sin declaraciones cargadas'),
+        estado: this.taxDeclarations.length > 0 || this.taxResult ? 'DETERMINADO' : 'PENDIENTE'
+      },
+      {
+        section: 'PASIVOS',
+        codigo: '2501',
+        cuenta: 'Préstamos y Otros Pasivos',
+        monto: this.totalLiabilities,
+        origen: this.totalLiabilities > 0 ? 'Movimientos clasificados como Pasivo en Contabilidad' : 'Sin pasivos financieros registrados',
+        estado: this.totalLiabilities > 0 ? 'PARCIAL' : 'PENDIENTE'
+      },
+      {
+        section: 'PATRIMONIO',
+        codigo: '3100',
+        cuenta: 'Resultados del Ejercicio (Utilidad / Pérdida Neta)',
+        monto: this.utilidadNeta,
+        origen: 'Estado de Resultados acumulado (Ingresos − Costos − Gastos)',
+        estado: this.transactions.length > 0 ? 'DETERMINADO' : 'PENDIENTE'
+      },
+      {
+        section: 'PATRIMONIO',
+        codigo: '3200',
+        cuenta: 'Patrimonio Neto Determinado (Activos − Pasivos)',
+        monto: this.patrimonioBalance,
+        origen: 'Diferencia contable de partidas determinadas (sin balance de apertura previo)',
+        estado: this.transactions.length > 0 ? 'PARCIAL' : 'PENDIENTE'
+      }
+    ];
+  }
+
+  get pendingOrGenericTransactions(): Transaction[] {
+    return this.transactions.filter(t => {
+      const cat = (t.category || '').toLowerCase();
+      return (
+        !cat ||
+        cat.includes('pendiente') ||
+        cat.includes('identificar') ||
+        cat.includes('clasificar') ||
+        cat.includes('generales') ||
+        cat === '0'
+      );
+    });
+  }
+
+  get potentialDuplicateTransactions(): Transaction[] {
+    const seen = new Map<string, number>();
+    this.transactions.forEach(t => {
+      const key = `${(t.date || '').slice(0, 10)}|${Number(t.amount).toFixed(2)}|${(t.description || '').trim().toLowerCase().slice(0, 40)}`;
+      seen.set(key, (seen.get(key) || 0) + 1);
+    });
+    return this.transactions.filter(t => {
+      const key = `${(t.date || '').slice(0, 10)}|${Number(t.amount).toFixed(2)}|${(t.description || '').trim().toLowerCase().slice(0, 40)}`;
+      return (seen.get(key) || 0) > 1;
+    });
+  }
+
+  get filteredPendingTransactions(): Transaction[] {
+    const q = this.pendingSearch.trim().toLowerCase();
+    const list = this.pendingOrGenericTransactions;
+    if (!q) return list;
+    return list.filter(t => `${t.date} ${t.description} ${t.category} ${t.amount}`.toLowerCase().includes(q));
+  }
+
+  get controlChecks(): {
+    num: number;
+    prueba: string;
+    cumple: boolean;
+    peso: number;
+    puntaje: number;
+    explicacion: string;
+  }[] {
+    const checks = [
+      {
+        prueba: 'Catálogo contable de categorías cargado',
+        cumple: (this.datas || []).length > 0,
+        peso: 10,
+        explicacion: (this.datas || []).length > 0 ? `${this.datas.length} categorías configuradas.` : 'No hay categorías creadas.'
+      },
+      {
+        prueba: 'Movimientos bancarios/contables registrados',
+        cumple: this.transactions.length > 0,
+        peso: 15,
+        explicacion: this.transactions.length > 0 ? `${this.transactions.length} movimientos en ${this.pnlMonths.length} mes(es).` : 'Aún no se cargan movimientos.'
+      },
+      {
+        prueba: 'Todos los movimientos tienen categoría específica (sin pendientes)',
+        cumple: this.transactions.length > 0 && this.pendingOrGenericTransactions.length === 0,
+        peso: 15,
+        explicacion: this.pendingOrGenericTransactions.length === 0
+          ? 'Ningún movimiento pendiente de clasificar.'
+          : `${this.pendingOrGenericTransactions.length} movimiento(s) en categorías pendientes o genéricas.`
+      },
+      {
+        prueba: 'Ausencia de posibles movimientos duplicados',
+        cumple: this.transactions.length > 0 && this.potentialDuplicateTransactions.length === 0,
+        peso: 10,
+        explicacion: this.potentialDuplicateTransactions.length === 0
+          ? 'Sin duplicados detectados por fecha + monto + descripción.'
+          : `${this.potentialDuplicateTransactions.length} registro(s) con posible coincidencia duplicada.`
+      },
+      {
+        prueba: 'Cobertura de liquidez >= 1 mes de gasto operativo',
+        cumple: this.transactions.length > 0 && this.cashCoverageMonths >= 1,
+        peso: 10,
+        explicacion: `Cobertura actual: ${this.cashCoverageMonths} mes(es) (meta gerencial: 3 meses).`
+      },
+      {
+        prueba: 'Cartera de Cuentas por Cobrar (CxC) cargada',
+        cumple: this.invoices.length > 0,
+        peso: 10,
+        explicacion: this.invoices.length > 0 ? `${this.invoices.length} factura(s) registradas.` : 'Sin facturas en CxC.'
+      },
+      {
+        prueba: 'Cartera de Cuentas por Pagar (CxP) cargada',
+        cumple: this.payables.length > 0,
+        peso: 5,
+        explicacion: this.payables.length > 0 ? `${this.payables.length} obligación(es) en CxP.` : 'Sin proveedores en CxP.'
+      },
+      {
+        prueba: 'Planilla / Nómina formal registrada',
+        cumple: this.employees.length > 0 || this.payrollPayments.length > 0,
+        peso: 10,
+        explicacion: this.employees.length > 0 ? `${this.employees.length} colaborador(es) y ${this.payrollPayments.length} pago(s).` : 'Módulo Nómina vacío.'
+      },
+      {
+        prueba: 'Declaraciones de Impuestos cargadas',
+        cumple: this.taxDeclarations.length > 0,
+        peso: 10,
+        explicacion: this.taxDeclarations.length > 0 ? `${this.taxDeclarations.length} declaración(es) fiscales.` : 'Sin declaraciones fiscales cargadas.'
+      },
+      {
+        prueba: 'Inventario de Activos Fijos registrado',
+        cumple: this.fixedAssets.length > 0,
+        peso: 5,
+        explicacion: this.fixedAssets.length > 0 ? `${this.fixedAssets.length} activo(s) fijos con depreciación.` : 'Módulo Activos Fijos vacío.'
+      }
+    ];
+
+    return checks.map((c, idx) => ({
+      num: idx + 1,
+      ...c,
+      puntaje: c.cumple ? c.peso : 0
+    }));
+  }
+
+  get accountingQualityScore(): number {
+    return this.controlChecks.reduce((acc, c) => acc + c.puntaje, 0);
+  }
+
+  get accountingQualityLabel(): string {
+    const s = this.accountingQualityScore;
+    if (s >= 80) return 'ÓPTIMO';
+    if (s >= 55) return 'ACEPTABLE — MEJORABLE';
+    return 'REQUIERE DEPURACIÓN';
+  }
+
+  get controlAlerts(): {
+    nivel: 'CRÍTICO' | 'ALTO' | 'MODERADO' | 'NORMAL';
+    alerta: string;
+    valor: string;
+    criterio: string;
+    accion: string;
+    modulo: string;
+    targetTab: string;
+  }[] {
+    const alerts: {
+      nivel: 'CRÍTICO' | 'ALTO' | 'MODERADO' | 'NORMAL';
+      alerta: string;
+      valor: string;
+      criterio: string;
+      accion: string;
+      modulo: string;
+      targetTab: string;
+    }[] = [];
+
+    const pendingCount = this.pendingOrGenericTransactions.length;
+    alerts.push({
+      nivel: pendingCount > 15 ? 'CRÍTICO' : pendingCount > 0 ? 'ALTO' : 'NORMAL',
+      alerta: 'Movimientos pendientes o sin categoría específica',
+      valor: `${pendingCount} mov(s)`,
+      criterio: 'Debe ser 0 para estados financieros definitivos',
+      accion: 'Reclasificar los movimientos en Contabilidad o reimportar con reglas',
+      modulo: 'Contabilidad',
+      targetTab: 'accounting'
+    });
+
+    const dupCount = this.potentialDuplicateTransactions.length;
+    alerts.push({
+      nivel: dupCount > 0 ? 'MODERADO' : 'NORMAL',
+      alerta: 'Posibles movimientos duplicados',
+      valor: `${dupCount} fila(s)`,
+      criterio: 'Coincidencia de fecha + monto + descripción',
+      accion: 'Verificar contra extracto bancario y eliminar duplicados',
+      modulo: 'Contabilidad',
+      targetTab: 'accounting'
+    });
+
+    alerts.push({
+      nivel: this.deficitMonthsCount >= 3 ? 'ALTO' : this.deficitMonthsCount > 0 ? 'MODERADO' : 'NORMAL',
+      alerta: 'Meses con flujo de caja negativo',
+      valor: `${this.deficitMonthsCount} de ${this.cashFlowByMonth.length} mes(es)`,
+      criterio: 'Flujo neto mensual menor que cero',
+      accion: 'Revisar calendario de cobros y egresos en Flujo de Caja',
+      modulo: 'Flujo de Caja',
+      targetTab: 'cashflow'
+    });
+
+    alerts.push({
+      nivel: this.cashCoverageMonths < 1 && this.transactions.length > 0 ? 'CRÍTICO' : this.cashCoverageMonths < 3 && this.transactions.length > 0 ? 'MODERADO' : 'NORMAL',
+      alerta: 'Cobertura de gasto operativo en caja',
+      valor: `${this.cashCoverageMonths} meses`,
+      criterio: 'Meta gerencial: >= 3 meses de gasto operativo',
+      accion: 'Fortalecer reserva de liquidez y acelerar cobranza CxC',
+      modulo: 'Resumen Gerencial',
+      targetTab: 'overview'
+    });
+
+    const topExp = this.topExpenseCategories[0];
+    if (topExp) {
+      alerts.push({
+        nivel: topExp.pct >= 45 ? 'MODERADO' : 'NORMAL',
+        alerta: `Concentración de egresos (${topExp.nombre})`,
+        valor: `${topExp.pct}%`,
+        criterio: 'Participación de la categoría principal en el total de egresos',
+        accion: 'Validar respaldo contractual y control presupuestario de este rubro',
+        modulo: 'Estados Financieros',
+        targetTab: 'reports'
+      });
+    }
+
+    if (this.employees.length === 0) {
+      alerts.push({
+        nivel: 'ALTO',
+        alerta: 'Planilla formal no cargada',
+        valor: '0 empleados',
+        criterio: 'Separar salarios, CSS obrero/patronal, SE e ISR',
+        accion: 'Cargar hoja 09_PLANILLA o registrar colaboradores manualmente',
+        modulo: 'Nómina',
+        targetTab: 'payroll'
+      });
+    }
+
+    if (this.taxDeclarations.length === 0) {
+      alerts.push({
+        nivel: 'ALTO',
+        alerta: 'Declaraciones de impuestos no cargadas',
+        valor: '0 registros',
+        criterio: 'Determinar obligaciones reales de ITBMS / ISR',
+        accion: 'Cargar hoja 10_IMPUESTOS o registrar declaraciones del período',
+        modulo: 'Impuestos',
+        targetTab: 'taxes'
+      });
+    }
+
+    if (this.invoices.length === 0) {
+      alerts.push({
+        nivel: 'MODERADO',
+        alerta: 'Cartera por cobrar (CxC) vacía',
+        valor: '0 facturas',
+        criterio: 'Control de antigüedad de saldos (0-30, 31-60, +90 días)',
+        accion: 'Cargar hoja 11_CXC o emitir facturas en Facturación (CxC)',
+        modulo: 'Facturación (CxC)',
+        targetTab: 'invoices'
+      });
+    }
+
+    if (this.payables.length === 0) {
+      alerts.push({
+        nivel: 'MODERADO',
+        alerta: 'Cartera por pagar (CxP) vacía',
+        valor: '0 proveedores',
+        criterio: 'Visibilidad completa de pasivos a corto plazo',
+        accion: 'Cargar hoja 12_CXP o registrar facturas de proveedores',
+        modulo: 'CxP (Proveedores)',
+        targetTab: 'payables'
+      });
+    }
+
+    return alerts;
+  }
+
+  get filteredControlAlerts() {
+    const q = this.auditSearch.trim().toLowerCase();
+    const list = this.controlAlerts;
+    if (!q) return list;
+    return list.filter(a =>
+      `${a.nivel} ${a.alerta} ${a.modulo} ${a.accion} ${a.criterio}`.toLowerCase().includes(q)
+    );
+  }
+
+  get alertCounts() {
+    const list = this.controlAlerts;
+    return {
+      criticas: list.filter(a => a.nivel === 'CRÍTICO').length,
+      altas: list.filter(a => a.nivel === 'ALTO').length,
+      moderadas: list.filter(a => a.nivel === 'MODERADO').length,
+      normales: list.filter(a => a.nivel === 'NORMAL').length
+    };
+  }
+
+  goToTab(tab: string) {
+    this.activeTab = tab;
+    if (tab === 'accounting') this.getmovimientos();
+    else if (tab === 'reports') this.onReportsTab();
+    else if (tab === 'invoices') this.onInvoicesTab();
+    else if (tab === 'payables') this.onPayablesTab();
+    else if (tab === 'assets') this.onAssetsTab();
+    else if (tab === 'payroll') this.onPayrollTab();
+    else if (tab === 'taxes') this.onTaxesTab();
+    else if (tab === 'cashflow') this.onCashflowTab();
+  }
+
+  exportExecutiveExcelReport() {
+    const wb = XLSX.utils.book_new();
+    const matrix = this.pnlMonthlyMatrix;
+    const months = matrix.months;
+
+    // Sheet 1: Estado de Resultados Mensual
+    const erHeader = ['Sección', 'Categoría', ...months.map(m => this.formatMonthLabel(m)), 'Acumulado', '% Ingreso'];
+    const erRows: any[][] = [erHeader];
+    const pct = (v: number) => this.totalIngresos > 0 ? `${Math.round((v / this.totalIngresos) * 1000) / 10}%` : '0%';
+
+    matrix.incomeRows.forEach(r => erRows.push(['INGRESOS', r.nombre, ...months.map(m => r.byMonth[m] || 0), r.total, pct(r.total)]));
+    erRows.push(['TOTAL', 'TOTAL INGRESOS', ...months.map(m => matrix.incomeByMonth[m] || 0), this.totalIngresos, '100%']);
+
+    matrix.costRows.forEach(r => erRows.push(['COSTOS', r.nombre, ...months.map(m => r.byMonth[m] || 0), r.total, pct(r.total)]));
+    erRows.push(['TOTAL', 'TOTAL COSTOS DIRECTOS', ...months.map(m => matrix.costByMonth[m] || 0), this.totalCostos, pct(this.totalCostos)]);
+    erRows.push(['SUBTOTAL', 'UTILIDAD BRUTA', ...months.map(m => matrix.grossProfitByMonth[m] || 0), this.utilidadBruta, `${this.margenBrutoPct}%`]);
+
+    matrix.expenseRows.forEach(r => erRows.push(['GASTOS', r.nombre, ...months.map(m => r.byMonth[m] || 0), r.total, pct(r.total)]));
+    erRows.push(['TOTAL', 'TOTAL GASTOS OPERATIVOS', ...months.map(m => matrix.expenseByMonth[m] || 0), this.totalGastos, pct(this.totalGastos)]);
+    erRows.push(['RESULTADO', 'UTILIDAD / PÉRDIDA NETA', ...months.map(m => matrix.netProfitByMonth[m] || 0), this.utilidadNeta, `${this.margenNetoPct}%`]);
+
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(erRows), 'Estado_Resultados');
+
+    // Sheet 2: Balance General
+    const bgRows: any[][] = [['Sección', 'Código', 'Cuenta', 'Saldo', 'Origen del dato', 'Estado']];
+    this.balanceSheetRows.forEach(b => bgRows.push([b.section, b.codigo, b.cuenta, b.monto, b.origen, b.estado]));
+    bgRows.push(['TOTAL', '', 'TOTAL ACTIVOS', this.totalActivosBalance, '', '']);
+    bgRows.push(['TOTAL', '', 'TOTAL PASIVOS', this.totalPasivosBalance, '', '']);
+    bgRows.push(['TOTAL', '', 'PATRIMONIO NETO', this.patrimonioBalance, '', '']);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(bgRows), 'Balance_General');
+
+    // Sheet 3: Flujo de Caja Mensual
+    const cfRows: any[][] = [['Mes', 'Entradas', 'Salidas', 'Saldo del Mes', 'Saldo Acumulado']];
+    this.cashFlowByMonth.forEach(f => cfRows.push([f.mes, f.entradas, f.salidas, f.saldoMes, f.saldoAcumulado]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cfRows), 'Flujo_de_Caja');
+
+    // Sheet 4: Control Contable y Alertas
+    const ctrlRows: any[][] = [
+      ['SCORE DE CALIDAD CONTABLE', `${this.accountingQualityScore}%`, this.accountingQualityLabel],
+      [],
+      ['#', 'Prueba de Control', 'Resultado', 'Peso %', 'Puntaje', 'Explicación']
+    ];
+    this.controlChecks.forEach(c => ctrlRows.push([c.num, c.prueba, c.cumple ? 'OK' : 'FALLA', c.peso, c.puntaje, c.explicacion]));
+    ctrlRows.push([], ['Nivel', 'Alerta', 'Valor', 'Criterio', 'Acción Recomendada', 'Módulo']);
+    this.controlAlerts.forEach(a => ctrlRows.push([a.nivel, a.alerta, a.valor, a.criterio, a.accion, a.modulo]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ctrlRows), 'Control_y_Alertas');
+
+    const safeName = (this.datos?.nombre || 'Cliente').replace(/[^a-zA-Z0-9_-]/g, '_');
+    XLSX.writeFile(wb, `Informe_Financiero_${safeName}_${new Date().toISOString().split('T')[0]}.xlsx`);
+    this.showNotification('Informe Financiero Gerencial exportado en Excel (.xlsx)', 'success');
   }
 
   descargarBalancePDF() {
