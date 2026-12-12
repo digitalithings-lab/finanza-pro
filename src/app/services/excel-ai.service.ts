@@ -79,6 +79,7 @@ export interface ExcelInvoiceProposal {
   fecha_vencimiento: string;
   subtotal: number;
   iva_porcentaje: number;
+  estado: 'Pendiente' | 'Pagada' | 'Vencida';
   reason: string;
 }
 
@@ -91,7 +92,14 @@ export interface ExcelEmployeeProposal {
   apellido: string;
   cargo: string;
   salario_base: number;
+  deducciones: number;
+  salario_neto: number;
   fecha_ingreso: string;
+  periodo_inicio: string;
+  periodo_fin: string;
+  fecha_pago: string;
+  registrarPago: boolean;
+  reflejarEnContabilidad: boolean;
   reason: string;
 }
 
@@ -572,7 +580,7 @@ export class ExcelAiService {
 
       const code = this.pickField(row, ['codigo', 'cod', 'code']);
       const name = this.pickField(row, ['cuenta', 'categoria', 'nombre', 'rubro']);
-      if (!name) return;
+      if (!this.isValidCategoryName(name)) return;
 
       const levelType = this.normalizeText(this.pickField(row, ['tipo']));
       if (levelType && !['detalle', ''].includes(levelType)) {
@@ -580,7 +588,7 @@ export class ExcelAiService {
         return;
       }
 
-      if (code === '9999' || this.normalizeText(name).includes('por clasificar')) {
+      if (code === '9999') {
         return;
       }
 
@@ -662,7 +670,8 @@ export class ExcelAiService {
 
       if (!amount || amount <= 0) return;
 
-      const catFromSheet = this.pickField(row, ['categoria', 'nombre de la cuenta', 'cuenta contable']);
+      const rawCatFromSheet = this.pickField(row, ['categoria', 'nombre de la cuenta', 'cuenta contable']);
+      const catFromSheet = this.isValidCategoryName(rawCatFromSheet) ? rawCatFromSheet : '';
       const groupFromSheet = this.pickField(row, ['grupo', 'clasificacion flujo', 'ingreso/egreso', 'tipo']);
       const codeFromSheet = this.pickField(row, ['cuenta contable', 'codigo']);
       const statusFromSheet = this.normalizeText(this.pickField(row, ['estado clasificacion', 'base de la clasificacion']));
@@ -694,7 +703,7 @@ export class ExcelAiService {
       );
 
       let suggestedCatName = matchedExisting?.nombre || catFromSheet || '';
-      if (!suggestedCatName || this.normalizeText(suggestedCatName).includes('por clasificar')) {
+      if (!this.isValidCategoryName(suggestedCatName)) {
         suggestedCatName = this.inferFallbackCategoryName(fullDesc, tipo, existingCategories, proposedCategories);
       }
 
@@ -743,10 +752,18 @@ export class ExcelAiService {
       const monto = this.parseAmount(this.pickField(row, ['saldo', 'total', 'monto', 'subtotal', 'importe']));
       if (!cliente || monto <= 0) return;
 
-      const concepto = this.pickField(row, ['concepto', 'descripcion', 'factura', 'detalle']) || `Factura ${cliente}`;
+      const facturaNum = this.pickField(row, ['factura', 'numero']);
+      const obs = this.pickField(row, ['observacion', 'concepto', 'descripcion', 'detalle']);
+      const concepto = [facturaNum, obs].filter(Boolean).join(' - ') || `Factura ${cliente}`;
       const emision = this.formatDate(this.pickField(row, ['fecha emision', 'fecha', 'emision']));
       const vencimiento = this.formatDate(this.pickField(row, ['fecha vencimiento', 'vencimiento'])) || emision;
       const iva = this.parseAmount(this.pickField(row, ['iva', 'itbms', 'impuesto %'])) || 0;
+      const estadoRaw = this.normalizeText(this.pickField(row, ['estado']));
+      const estado: 'Pendiente' | 'Pagada' | 'Vencida' = estadoRaw.includes('pagad') || estadoRaw.includes('cobrad')
+        ? 'Pagada'
+        : estadoRaw.includes('vencid')
+          ? 'Vencida'
+          : 'Pendiente';
 
       out.push({
         id: `cxc-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
@@ -759,6 +776,7 @@ export class ExcelAiService {
         fecha_vencimiento: vencimiento,
         subtotal: Math.round(monto * 100) / 100,
         iva_porcentaje: iva > 0 && iva <= 30 ? iva : 0,
+        estado,
         reason: `Cuenta por cobrar detectada en ${sheet.sheetName}`
       });
     });
@@ -774,8 +792,11 @@ export class ExcelAiService {
 
       const fullName = this.pickField(row, ['empleado', 'colaborador', 'nombre completo', 'nombre']);
       const apellido = this.pickField(row, ['apellido', 'apellidos']);
-      const salario = this.parseAmount(this.pickField(row, ['salario', 'sueldo', 'salario base', 'bruto']));
-      if (!fullName || salario <= 0) return;
+      const salarioBase = this.parseAmount(this.pickField(row, ['salario bruto', 'salario', 'sueldo', 'salario base', 'bruto']));
+      const extras = this.parseAmount(this.pickField(row, ['horas extras']));
+      const bonos = this.parseAmount(this.pickField(row, ['bonificaciones', 'bono']));
+      const salarioTotal = salarioBase + extras + bonos;
+      if (!fullName || salarioTotal <= 0) return;
 
       let nombre = fullName;
       let last = apellido;
@@ -785,8 +806,21 @@ export class ExcelAiService {
         last = parts.slice(1).join(' ');
       }
 
+      const dedCss = this.parseAmount(this.pickField(row, ['css obrero']));
+      const dedSe = this.parseAmount(this.pickField(row, ['seguro educativo obrero', 'seguro educativo']));
+      const dedIsr = this.parseAmount(this.pickField(row, ['isr']));
+      const dedOtros = this.parseAmount(this.pickField(row, ['otros descuentos', 'deducciones']));
+      const totalDeducciones = Math.round((dedCss + dedSe + dedIsr + dedOtros) * 100) / 100;
+      const netoExcel = this.parseAmount(this.pickField(row, ['neto pagado', 'neto']));
+      const salarioNeto = netoExcel > 0 ? netoExcel : Math.max(0, Math.round((salarioTotal - totalDeducciones) * 100) / 100);
+
+      const periodoRaw = this.pickField(row, ['periodo']);
+      const quincenaRaw = this.normalizeText(this.pickField(row, ['quincena']));
+      const { inicio, fin } = this.resolvePayrollPeriod(periodoRaw, quincenaRaw);
+
       const cargo = this.pickField(row, ['cargo', 'puesto', 'posicion']) || 'Colaborador';
       const ingreso = this.formatDate(this.pickField(row, ['fecha ingreso', 'ingreso', 'fecha']));
+      const fechaPago = this.formatDate(this.pickField(row, ['fecha pago', 'fecha de pago'])) || fin;
 
       out.push({
         id: `emp-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
@@ -796,9 +830,16 @@ export class ExcelAiService {
         nombre,
         apellido: last || '-',
         cargo,
-        salario_base: Math.round(salario * 100) / 100,
+        salario_base: Math.round(salarioTotal * 100) / 100,
+        deducciones: totalDeducciones,
+        salario_neto: Math.round(salarioNeto * 100) / 100,
         fecha_ingreso: ingreso,
-        reason: `Empleado detectado en ${sheet.sheetName}`
+        periodo_inicio: inicio,
+        periodo_fin: fin,
+        fecha_pago: fechaPago,
+        registrarPago: Boolean(periodoRaw || totalDeducciones > 0 || netoExcel > 0),
+        reflejarEnContabilidad: false,
+        reason: `Empleado y planilla detectados en ${sheet.sheetName}`
       });
     });
 
@@ -811,11 +852,16 @@ export class ExcelAiService {
     sheet.rows.forEach((row, idx) => {
       if (this.isExampleOrTotalRow(row)) return;
 
-      const label = this.pickField(row, ['impuesto', 'tipo', 'concepto', 'descripcion', 'nombre']);
-      const amount = this.parseAmount(this.pickField(row, ['monto', 'saldo', 'total', 'valor', 'pagar']));
-      const rate = this.parseAmount(this.pickField(row, ['tasa', 'porcentaje', 'iva', 'itbms', 'retencion']));
+      const label = this.pickField(row, ['tipo de impuesto', 'impuesto', 'tipo', 'concepto', 'descripcion', 'nombre']);
+      const base = this.parseAmount(this.pickField(row, ['base imponible', 'base']));
+      const amount = this.parseAmount(this.pickField(row, ['monto declarado', 'monto pagado', 'monto', 'saldo', 'total', 'valor']));
+      let rate = this.parseAmount(this.pickField(row, ['tasa', 'porcentaje', 'iva', 'itbms', 'retencion']));
 
       if (!label || (amount <= 0 && rate <= 0)) return;
+      if (rate <= 0 && base > 0 && amount > 0) {
+        const computed = Math.round((amount / base) * 10000) / 100;
+        if (computed > 0 && computed <= 30) rate = computed;
+      }
 
       const norm = this.normalizeText(label);
       const isRet = norm.includes('retencion') || norm.includes('isr');
@@ -834,6 +880,34 @@ export class ExcelAiService {
     });
 
     return out;
+  }
+
+  private isValidCategoryName(name: string): boolean {
+    const cleaned = (name || '').trim();
+    if (!cleaned) return false;
+    if (/^\d+(\.\d+)?$/.test(cleaned)) return false; // Reject "0" or pure numbers
+    const norm = this.normalizeText(cleaned);
+    if (['-', 'na', 'n/a', 'null', 'undefined', 'ninguna', 'ninguno'].includes(norm)) return false;
+    if (norm.includes('por clasificar')) return false;
+    return true;
+  }
+
+  private resolvePayrollPeriod(periodoRaw: string, quincenaRaw: string): { inicio: string; fin: string } {
+    const today = new Date().toISOString().split('T')[0];
+    const match = (periodoRaw || '').match(/(\d{4})[-/](\d{1,2})/);
+    if (!match) return { inicio: today, fin: today };
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const padM = String(month).padStart(2, '0');
+    const lastDay = new Date(year, month, 0).getDate();
+
+    if (quincenaRaw === 'i' || quincenaRaw === '1') {
+      return { inicio: `${year}-${padM}-01`, fin: `${year}-${padM}-15` };
+    }
+    if (quincenaRaw === 'ii' || quincenaRaw === '2') {
+      return { inicio: `${year}-${padM}-16`, fin: `${year}-${padM}-${String(lastDay).padStart(2, '0')}` };
+    }
+    return { inicio: `${year}-${padM}-01`, fin: `${year}-${padM}-${String(lastDay).padStart(2, '0')}` };
   }
 
   // ==================== CLASSIFICATION & UTILS ====================

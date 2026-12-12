@@ -1583,7 +1583,9 @@ public datas:any
     let errors = 0;
 
     // 1. Create selected new categories
-    const catsToCreate = this.selectedExcelCategories;
+    const catsToCreate = this.selectedExcelCategories.filter(
+      (c) => c.name.trim() && !/^\d+(\.\d+)?$/.test(c.name.trim())
+    );
     for (let i = 0; i < catsToCreate.length; i++) {
       const cat = catsToCreate[i];
       this.excelApplyProgress = `Creando categorías (${i + 1}/${catsToCreate.length})...`;
@@ -1622,7 +1624,12 @@ public datas:any
       const mov = movsToCreate[i];
       this.excelApplyProgress = `Registrando movimientos (${i + 1}/${movsToCreate.length})...`;
       try {
-        const targetName = (mov.suggestedCategoryName || '').trim().toLowerCase();
+        const rawTarget = (mov.suggestedCategoryName || '').trim();
+        const validTarget = rawTarget && !/^\d+(\.\d+)?$/.test(rawTarget)
+          ? rawTarget
+          : (mov.tipo === 'Ingreso' ? 'Ingresos Generales' : 'Gastos Generales');
+        const targetName = validTarget.toLowerCase();
+
         let category = (this.datas || []).find(
           (c: any) =>
             c.tipo !== 'Grupo' &&
@@ -1630,10 +1637,10 @@ public datas:any
               (targetName && String(c.nombre || '').trim().toLowerCase() === targetName && c.tipo === mov.tipo))
         );
 
-        if (!category && targetName) {
+        if (!category && validTarget) {
           const createCatResp = await firstValueFrom(
             this.dataService.insertarcategoria({
-              nombre: mov.suggestedCategoryName.trim(),
+              nombre: validTarget,
               codigo: null,
               idcreador: this.tenantId,
               idcliente: this.ids,
@@ -1667,7 +1674,8 @@ public datas:any
             descripcion: mov.description.trim(),
             monto: Number(mov.amount),
             idcategoria: category.id,
-            tipo: category.tipo
+            tipo: category.tipo,
+            fecha: mov.date
           })
         );
         if (movResp?.ok) savedMovs++;
@@ -1695,32 +1703,113 @@ public datas:any
             iva_porcentaje: inv.iva_porcentaje
           })
         );
-        if (resp?.ok) savedInvoices++;
-        else errors++;
+        if (resp?.ok) {
+          savedInvoices++;
+          const createdId = resp?.data?.id ?? resp?.id;
+          if (inv.estado === 'Pagada' && createdId) {
+            await firstValueFrom(this.dataService.marcarFacturaPagada({ id: createdId }));
+          }
+        } else {
+          errors++;
+        }
       } catch {
         errors++;
       }
     }
 
-    // 4. Register selected employees
+    // 4. Register selected employees & payroll payments
     const empsToCreate = this.selectedExcelEmployees;
+    let savedPayrollPayments = 0;
+    if (empsToCreate.length > 0 && (!this.employees || this.employees.length === 0)) {
+      try {
+        const empListResp = await firstValueFrom(
+          this.dataService.getEmpleados({ idcliente: this.ids, idcreador: this.tenantId })
+        );
+        if (empListResp?.ok) {
+          this.employees = (empListResp.data || []).map((row: any) => ({
+            id: String(row.id),
+            idcliente: String(row.idcliente),
+            idcreador: String(row.idcreador),
+            nombre: row.nombre,
+            apellido: row.apellido,
+            cargo: row.cargo,
+            salario_base: Number(row.salario_base),
+            fecha_ingreso: row.fecha_ingreso,
+            estado: row.estado
+          }));
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     for (let i = 0; i < empsToCreate.length; i++) {
       const emp = empsToCreate[i];
       this.excelApplyProgress = `Registrando nómina (${i + 1}/${empsToCreate.length})...`;
       try {
-        const resp = await firstValueFrom(
-          this.dataService.crearEmpleado({
-            idcliente: this.ids,
-            idcreador: this.tenantId,
-            nombre: emp.nombre,
-            apellido: emp.apellido,
-            cargo: emp.cargo,
-            salario_base: emp.salario_base,
-            fecha_ingreso: emp.fecha_ingreso
-          })
+        let existingEmp = (this.employees || []).find(
+          (e) =>
+            `${e.nombre} ${e.apellido}`.trim().toLowerCase() ===
+            `${emp.nombre} ${emp.apellido}`.trim().toLowerCase()
         );
-        if (resp?.ok) savedEmployees++;
-        else errors++;
+
+        if (!existingEmp) {
+          const resp = await firstValueFrom(
+            this.dataService.crearEmpleado({
+              idcliente: this.ids,
+              idcreador: this.tenantId,
+              nombre: emp.nombre,
+              apellido: emp.apellido,
+              cargo: emp.cargo,
+              salario_base: emp.salario_base,
+              fecha_ingreso: emp.fecha_ingreso
+            })
+          );
+          if (resp?.ok) {
+            savedEmployees++;
+            const empListResp = await firstValueFrom(
+              this.dataService.getEmpleados({ idcliente: this.ids, idcreador: this.tenantId })
+            );
+            if (empListResp?.ok) {
+              this.employees = (empListResp.data || []).map((row: any) => ({
+                id: String(row.id),
+                idcliente: String(row.idcliente),
+                idcreador: String(row.idcreador),
+                nombre: row.nombre,
+                apellido: row.apellido,
+                cargo: row.cargo,
+                salario_base: Number(row.salario_base),
+                fecha_ingreso: row.fecha_ingreso,
+                estado: row.estado
+              }));
+              existingEmp = this.employees.find(
+                (e) =>
+                  `${e.nombre} ${e.apellido}`.trim().toLowerCase() ===
+                  `${emp.nombre} ${emp.apellido}`.trim().toLowerCase()
+              );
+            }
+          } else {
+            errors++;
+          }
+        }
+
+        if (emp.registrarPago && existingEmp) {
+          const payResp = await firstValueFrom(
+            this.dataService.registrarPagoNomina({
+              idempleado: existingEmp.id,
+              idcliente: this.ids,
+              idcreador: this.tenantId,
+              periodo_inicio: emp.periodo_inicio,
+              periodo_fin: emp.periodo_fin,
+              salario_bruto: emp.salario_base,
+              deducciones: emp.deducciones,
+              fecha_pago: emp.fecha_pago,
+              reflejarEnContabilidad: emp.reflejarEnContabilidad
+            })
+          );
+          if (payResp?.ok) savedPayrollPayments++;
+          else errors++;
+        }
       } catch {
         errors++;
       }
@@ -1752,7 +1841,10 @@ public datas:any
     this.getCategoriesByTipo();
     this.getmovimientos();
     if (savedInvoices > 0) this.getFacturas();
-    if (savedEmployees > 0) this.getEmpleados();
+    if (savedEmployees > 0 || savedPayrollPayments > 0) {
+      this.getEmpleados();
+      this.getPagosNomina();
+    }
     if (selectedTax) this.getConfigImpuestos();
     this.evaluarProcesoConIa(true);
 
@@ -1761,6 +1853,7 @@ public datas:any
     if (savedMovs > 0) summaryParts.push(`${savedMovs} movimientos`);
     if (savedInvoices > 0) summaryParts.push(`${savedInvoices} facturas CxC`);
     if (savedEmployees > 0) summaryParts.push(`${savedEmployees} colaboradores`);
+    if (savedPayrollPayments > 0) summaryParts.push(`${savedPayrollPayments} pagos de nómina`);
     if (selectedTax) summaryParts.push('config. impuestos');
 
     this.showNotification(
