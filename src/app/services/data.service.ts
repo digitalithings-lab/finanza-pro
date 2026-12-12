@@ -100,6 +100,55 @@ export interface TaxConfig {
   retencion_porcentaje: number;
 }
 
+export interface Payable {
+  id: string;
+  idcliente: string;
+  idcreador: string;
+  proveedor: string;
+  factura: string;
+  fecha_emision: string;
+  fecha_vencimiento: string;
+  monto: number;
+  pagado: number;
+  saldo: number;
+  estado: 'Pendiente' | 'Pagada' | 'Vencida';
+  observacion?: string;
+}
+
+export interface FixedAsset {
+  id: string;
+  idcliente: string;
+  idcreador: string;
+  codigo: string;
+  descripcion: string;
+  fecha_adquisicion: string;
+  costo: number;
+  valor_residual: number;
+  vida_util: number;
+  depreciacion_mensual: number;
+  meses_transcurridos: number;
+  depreciacion_acumulada: number;
+  valor_libros: number;
+  estado: string;
+}
+
+export interface TaxDeclaration {
+  id: string;
+  idcliente: string;
+  idcreador: string;
+  fecha: string;
+  tipo_impuesto: string;
+  periodo_declarado: string;
+  base_imponible: number;
+  monto_declarado: number;
+  monto_pagado: number;
+  fecha_pago?: string;
+  referencia?: string;
+  banco?: string;
+  estado: string;
+  observacion?: string;
+}
+
 export type EtapaProceso = 'documentos' | 'registro' | 'revision' | 'cierre' | 'declaracion';
 
 export interface ProcesoContable {
@@ -237,6 +286,10 @@ export class DataService {
         return this.http.post<any>(this.url + 'insertarmovimiento', data);
       }
 
+      insertarmovimientosbulk(data: any) {
+        return this.http.post<any>(this.url + 'insertarmovimientosbulk', data);
+      }
+
       getmovimientos(data: any) {
         return this.http.post<any>(this.url + 'getmovimientos', data);
       }
@@ -330,6 +383,53 @@ export class DataService {
 
       calcularImpuestos(data: any) {
         return this.http.post<any>(this.url + 'impuestos/calcular', data);
+      }
+
+      // Cuentas por Pagar (CxP)
+      getCxp(data: any) {
+        return this.http.post<any>(this.url + 'getcxp', data);
+      }
+
+      crearCxp(data: any) {
+        return this.http.post<any>(this.url + 'crearcxp', data);
+      }
+
+      pagarCxp(data: any) {
+        return this.http.post<any>(this.url + 'pagarcxp', data);
+      }
+
+      eliminarCxp(data: any) {
+        return this.http.post<any>(this.url + 'eliminarcxp', data);
+      }
+
+      // Activos Fijos
+      getActivosFijos(data: any) {
+        return this.http.post<any>(this.url + 'getactivosfijos', data);
+      }
+
+      crearActivoFijo(data: any) {
+        return this.http.post<any>(this.url + 'crearactivofijo', data);
+      }
+
+      eliminarActivoFijo(data: any) {
+        return this.http.post<any>(this.url + 'eliminaractivofijo', data);
+      }
+
+      // Declaraciones de Impuestos
+      getDeclaracionesImpuestos(data: any) {
+        return this.http.post<any>(this.url + 'getdeclaracionesimpuestos', data);
+      }
+
+      crearDeclaracionImpuesto(data: any) {
+        return this.http.post<any>(this.url + 'creardeclaracionimpuesto', data);
+      }
+
+      pagarDeclaracionImpuesto(data: any) {
+        return this.http.post<any>(this.url + 'pagardeclaracionimpuesto', data);
+      }
+
+      eliminarDeclaracionImpuesto(data: any) {
+        return this.http.post<any>(this.url + 'eliminardeclaracionimpuesto', data);
       }
 
       // Exportación PDF/Excel

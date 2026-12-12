@@ -106,7 +106,23 @@
       [ngClass]="activeTab === 'invoices' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
       class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
     >
-      Facturación
+      Facturación (CxC)
+    </button>
+    <button
+      (click)="activeTab = 'payables'"
+      (click)="onPayablesTab()"
+      [ngClass]="activeTab === 'payables' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
+      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+    >
+      CxP (Proveedores)
+    </button>
+    <button
+      (click)="activeTab = 'assets'"
+      (click)="onAssetsTab()"
+      [ngClass]="activeTab === 'assets' ? 'border-navy-800 text-navy-800 dark:border-brand-400 dark:text-brand-400' : 'border-transparent text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200'"
+      class="px-6 py-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap"
+    >
+      Activos Fijos
     </button>
     <button
       (click)="activeTab = 'payroll'"
@@ -1435,6 +1451,317 @@
           </div>
         </div>
       </div>
+
+      <!-- Declaraciones y Pagos de Impuestos -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-1">
+          <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-3">
+            <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Registrar Declaración / Pago</h3>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Fecha</label>
+                <input type="date" [(ngModel)]="newTaxDeclaration.fecha" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Impuesto</label>
+                <input type="text" [(ngModel)]="newTaxDeclaration.tipo_impuesto" placeholder="ITBMS, ISR..." class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Periodo</label>
+                <input type="text" [(ngModel)]="newTaxDeclaration.periodo_declarado" placeholder="2026-08" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Base Imponible</label>
+                <input type="number" [(ngModel)]="newTaxDeclaration.base_imponible" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Declarado</label>
+                <input type="number" [(ngModel)]="newTaxDeclaration.monto_declarado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Pagado</label>
+                <input type="number" [(ngModel)]="newTaxDeclaration.monto_pagado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+            </div>
+            <button (click)="crearDeclaracionImpuesto()" [disabled]="!newTaxDeclaration.tipo_impuesto"
+              class="w-full py-2.5 bg-navy-800 dark:bg-darkbtn text-white rounded-xl text-xs font-bold hover:bg-navy-900 transition-all disabled:opacity-40">
+              Guardar Declaración
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-2">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h3 class="font-bold text-navy-800 dark:text-slate-100">Declaraciones y Pagos Fiscales</h3>
+              <div class="relative w-full sm:w-64">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400"></lucide-icon>
+                </div>
+                <input type="text" [(ngModel)]="taxDeclSearch" placeholder="Buscar impuesto o periodo..."
+                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 text-xs" />
+              </div>
+            </div>
+            <div class="overflow-auto max-h-[55vh]">
+              <table class="w-full text-left text-sm">
+                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+                  <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+                    <th class="px-4 py-3 uppercase text-[10px]">Impuesto</th>
+                    <th class="px-4 py-3 uppercase text-[10px]">Periodo</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Base</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Declarado</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Pagado</th>
+                    <th class="px-4 py-3 uppercase text-[10px]">Estado</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                  <tr *ngFor="let d of filteredTaxDeclarations" class="hover:bg-gray-50 dark:hover:bg-slate-800/50">
+                    <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ d.tipo_impuesto }}</td>
+                    <td class="px-4 py-3 text-gray-500 text-xs">{{ d.periodo_declarado || (d.fecha | date) }}</td>
+                    <td class="px-4 py-3 text-right">${{ d.base_imponible | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3 text-right font-bold">${{ d.monto_declarado | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400 font-bold">${{ d.monto_pagado | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3">
+                      <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                        [ngClass]="d.estado === 'Pagado' ? 'bg-green-50 text-green-600 dark:bg-emerald-500/15 dark:text-emerald-400' : 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400'">
+                        {{ d.estado }}
+                      </span>
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                      <button *ngIf="d.estado !== 'Pagado'" (click)="pagarDeclaracionImpuesto(d)" class="text-xs font-semibold text-emerald-600 mr-3">Marcar Pagado</button>
+                      <button (click)="eliminarDeclaracionImpuesto(d)" class="text-xs font-semibold text-gray-400 hover:text-red-500">Eliminar</button>
+                    </td>
+                  </tr>
+                  <tr *ngIf="filteredTaxDeclarations.length === 0">
+                    <td colspan="7" class="px-6 py-10 text-center text-gray-400 italic">No hay declaraciones registradas.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab CxP (Proveedores) -->
+    <div *ngSwitchCase="'payables'" class="space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-navy-800 dark:bg-slate-800/90 text-white p-5 rounded-2xl shadow-lg">
+          <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total por Pagar</p>
+          <h2 class="text-2xl font-black mt-1">${{ totalPorPagar | number:'1.2-2' }}</h2>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
+          <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Pagado</p>
+          <h2 class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">${{ totalCxpPagado | number:'1.2-2' }}</h2>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
+          <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Saldo Vencido</p>
+          <h2 class="text-2xl font-black text-red-500 mt-1">${{ totalCxpVencido | number:'1.2-2' }}</h2>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-1">
+          <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-3">
+            <h3 class="text-lg font-bold text-navy-800 dark:text-slate-100">Nueva Cuenta por Pagar</h3>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Proveedor</label>
+              <input type="text" [(ngModel)]="newPayable.proveedor" placeholder="Nombre del proveedor" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm" />
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">N.° Factura</label>
+              <input type="text" [(ngModel)]="newPayable.factura" placeholder="FE-0001" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Emisión</label>
+                <input type="date" [(ngModel)]="newPayable.fecha_emision" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Vencimiento</label>
+                <input type="date" [(ngModel)]="newPayable.fecha_vencimiento" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Monto Total</label>
+                <input type="number" [(ngModel)]="newPayable.monto" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Pagado</label>
+                <input type="number" [(ngModel)]="newPayable.pagado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm" />
+              </div>
+            </div>
+            <button (click)="crearCxp()" [disabled]="!newPayable.proveedor || !newPayable.monto"
+              class="w-full py-3 bg-navy-800 dark:bg-darkbtn text-white rounded-xl text-sm font-bold hover:bg-navy-900 transition-all disabled:opacity-40">
+              Registrar CxP
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-2">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h3 class="font-bold text-navy-800 dark:text-slate-100">Cuentas por Pagar</h3>
+              <div class="relative w-full sm:w-64">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400"></lucide-icon>
+                </div>
+                <input type="text" [(ngModel)]="payableSearch" placeholder="Buscar proveedor o factura..."
+                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 text-xs" />
+              </div>
+            </div>
+            <div class="overflow-auto max-h-[55vh]">
+              <table class="w-full text-left text-sm">
+                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+                  <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+                    <th class="px-4 py-3 uppercase text-[10px]">Proveedor</th>
+                    <th class="px-4 py-3 uppercase text-[10px]">Factura</th>
+                    <th class="px-4 py-3 uppercase text-[10px]">Vence</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Monto</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Saldo</th>
+                    <th class="px-4 py-3 uppercase text-[10px]">Estado</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                  <tr *ngFor="let p of filteredPayables" class="hover:bg-gray-50 dark:hover:bg-slate-800/50">
+                    <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ p.proveedor }}</td>
+                    <td class="px-4 py-3 text-gray-500 text-xs">{{ p.factura }}</td>
+                    <td class="px-4 py-3 text-gray-400 text-xs">{{ p.fecha_vencimiento | date }}</td>
+                    <td class="px-4 py-3 text-right">${{ p.monto | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3 text-right font-bold text-navy-800 dark:text-slate-100">${{ p.saldo | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3">
+                      <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                        [ngClass]="{
+                          'bg-green-50 text-green-600 dark:bg-emerald-500/15 dark:text-emerald-400': p.estado === 'Pagada',
+                          'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400': p.estado === 'Pendiente',
+                          'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400': p.estado === 'Vencida'
+                        }">{{ p.estado }}</span>
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                      <button *ngIf="p.estado !== 'Pagada'" (click)="pagarCxp(p)" class="text-xs font-semibold text-emerald-600 mr-3">Marcar Pagada</button>
+                      <button (click)="eliminarCxp(p)" class="text-xs font-semibold text-gray-400 hover:text-red-500">Eliminar</button>
+                    </td>
+                  </tr>
+                  <tr *ngIf="filteredPayables.length === 0">
+                    <td colspan="7" class="px-6 py-12 text-center text-gray-400 italic">No hay cuentas por pagar registradas.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab Activos Fijos -->
+    <div *ngSwitchCase="'assets'" class="space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-navy-800 dark:bg-slate-800/90 text-white p-5 rounded-2xl shadow-lg">
+          <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Costo Total Activos</p>
+          <h2 class="text-2xl font-black mt-1">${{ totalCostoActivos | number:'1.2-2' }}</h2>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
+          <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Depreciación Acumulada</p>
+          <h2 class="text-2xl font-black text-amber-600 mt-1">${{ totalDepAcumulada | number:'1.2-2' }}</h2>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 p-5 rounded-2xl shadow-sm">
+          <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Valor Neto en Libros</p>
+          <h2 class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">${{ totalValorLibros | number:'1.2-2' }}</h2>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-1">
+          <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-3">
+            <h3 class="text-lg font-bold text-navy-800 dark:text-slate-100">Nuevo Activo Fijo</h3>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Código</label>
+                <input type="text" [(ngModel)]="newAsset.codigo" placeholder="AF-001" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Adquisición</label>
+                <input type="date" [(ngModel)]="newAsset.fecha_adquisicion" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Descripción</label>
+              <input type="text" [(ngModel)]="newAsset.descripcion" placeholder="Equipo, vehículo, mobiliario..." class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm" />
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Costo</label>
+                <input type="number" [(ngModel)]="newAsset.costo" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Residual</label>
+                <input type="number" [(ngModel)]="newAsset.valor_residual" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400 uppercase block mb-1">Vida (años)</label>
+                <input type="number" [(ngModel)]="newAsset.vida_util" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+              </div>
+            </div>
+            <button (click)="crearActivoFijo()" [disabled]="!newAsset.descripcion || !newAsset.costo"
+              class="w-full py-3 bg-navy-800 dark:bg-darkbtn text-white rounded-xl text-sm font-bold hover:bg-navy-900 transition-all disabled:opacity-40">
+              Registrar Activo Fijo
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-2">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h3 class="font-bold text-navy-800 dark:text-slate-100">Activos Fijos y Depreciación</h3>
+              <div class="relative w-full sm:w-64">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400"></lucide-icon>
+                </div>
+                <input type="text" [(ngModel)]="assetSearch" placeholder="Buscar código o activo..."
+                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 text-xs" />
+              </div>
+            </div>
+            <div class="overflow-auto max-h-[55vh]">
+              <table class="w-full text-left text-sm">
+                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+                  <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+                    <th class="px-4 py-3 uppercase text-[10px]">Código</th>
+                    <th class="px-4 py-3 uppercase text-[10px]">Descripción</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Costo</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Dep. Mensual</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Dep. Acum.</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Valor Libros</th>
+                    <th class="px-4 py-3 uppercase text-[10px] text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                  <tr *ngFor="let a of filteredFixedAssets" class="hover:bg-gray-50 dark:hover:bg-slate-800/50">
+                    <td class="px-4 py-3 font-mono text-xs text-gray-500">{{ a.codigo }}</td>
+                    <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ a.descripcion }}</td>
+                    <td class="px-4 py-3 text-right">${{ a.costo | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3 text-right text-gray-500">${{ a.depreciacion_mensual | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3 text-right text-amber-600">${{ a.depreciacion_acumulada | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">${{ a.valor_libros | number:'1.2-2' }}</td>
+                    <td class="px-4 py-3 text-right">
+                      <button (click)="eliminarActivoFijo(a)" class="text-xs font-semibold text-gray-400 hover:text-red-500">Eliminar</button>
+                    </td>
+                  </tr>
+                  <tr *ngIf="filteredFixedAssets.length === 0">
+                    <td colspan="7" class="px-6 py-12 text-center text-gray-400 italic">No hay activos fijos registrados.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Tab Flujo de Caja -->
@@ -1614,7 +1941,17 @@
             <button type="button" (click)="excelActiveModuleTab = 'cxc'"
               [ngClass]="excelActiveModuleTab === 'cxc' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
               class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">
-              CxC / Facturación ({{ excelAnalysis.invoices.length }})
+              CxC ({{ excelAnalysis.invoices.length }})
+            </button>
+            <button type="button" (click)="excelActiveModuleTab = 'cxp'"
+              [ngClass]="excelActiveModuleTab === 'cxp' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">
+              CxP ({{ excelAnalysis.payables.length }})
+            </button>
+            <button type="button" (click)="excelActiveModuleTab = 'activos'"
+              [ngClass]="excelActiveModuleTab === 'activos' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">
+              Activos ({{ excelAnalysis.fixedAssets.length }})
             </button>
             <button type="button" (click)="excelActiveModuleTab = 'planilla'"
               [ngClass]="excelActiveModuleTab === 'planilla' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
@@ -1829,26 +2166,90 @@
           <!-- TAB: IMPUESTOS -->
           <div *ngIf="excelActiveModuleTab === 'impuestos'">
             <div *ngIf="excelAnalysis.taxes.length === 0" class="py-8 text-center text-xs text-gray-400">
-              No se detectaron parámetros de impuestos editables.
+              No se detectaron declaraciones o parámetros de impuestos reales.
             </div>
             <div *ngIf="excelAnalysis.taxes.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-auto max-h-[38vh]">
               <table class="w-full text-xs text-left">
                 <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0 z-10">
                   <tr>
                     <th class="p-2.5">Sel</th>
-                    <th class="p-2.5">Concepto</th>
-                    <th class="p-2.5">IVA / ITBMS %</th>
-                    <th class="p-2.5">Retención %</th>
-                    <th class="p-2.5 text-right">Monto ref.</th>
+                    <th class="p-2.5">Impuesto</th>
+                    <th class="p-2.5">Periodo</th>
+                    <th class="p-2.5">IVA %</th>
+                    <th class="p-2.5">Ret. %</th>
+                    <th class="p-2.5 text-right">Declarado</th>
+                    <th class="p-2.5 text-right">Pagado</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
                   <tr *ngFor="let tax of filteredExcelTaxes" [class.opacity-50]="!tax.selected">
                     <td class="p-2.5"><input type="checkbox" [(ngModel)]="tax.selected" /></td>
                     <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ tax.label }}</td>
-                    <td class="p-2.5"><input type="number" step="0.01" [(ngModel)]="tax.iva_porcentaje" class="w-20 px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" /></td>
-                    <td class="p-2.5"><input type="number" step="0.01" [(ngModel)]="tax.retencion_porcentaje" class="w-20 px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" /></td>
-                    <td class="p-2.5 text-right font-bold">${{ tax.amount | number:'1.2-2' }}</td>
+                    <td class="p-2.5">{{ tax.periodo_declarado || tax.fecha }}</td>
+                    <td class="p-2.5"><input type="number" step="0.01" [(ngModel)]="tax.iva_porcentaje" class="w-16 px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" /></td>
+                    <td class="p-2.5"><input type="number" step="0.01" [(ngModel)]="tax.retencion_porcentaje" class="w-16 px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" /></td>
+                    <td class="p-2.5 text-right font-bold">${{ tax.monto_declarado | number:'1.2-2' }}</td>
+                    <td class="p-2.5 text-right text-emerald-600 font-bold">${{ tax.monto_pagado | number:'1.2-2' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB: CXP -->
+          <div *ngIf="excelActiveModuleTab === 'cxp'">
+            <div *ngIf="excelAnalysis.payables.length === 0" class="py-8 text-center text-xs text-gray-400">
+              No se detectaron cuentas por pagar reales (las filas de ejemplo se omiten automáticamente).
+            </div>
+            <div *ngIf="excelAnalysis.payables.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-auto max-h-[38vh]">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0 z-10">
+                  <tr>
+                    <th class="p-2.5">Sel</th>
+                    <th class="p-2.5">Proveedor</th>
+                    <th class="p-2.5">Factura</th>
+                    <th class="p-2.5">Vencimiento</th>
+                    <th class="p-2.5 text-right">Monto</th>
+                    <th class="p-2.5 text-right">Saldo</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                  <tr *ngFor="let p of filteredExcelPayables" [class.opacity-50]="!p.selected">
+                    <td class="p-2.5"><input type="checkbox" [(ngModel)]="p.selected" /></td>
+                    <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ p.proveedor }}</td>
+                    <td class="p-2.5">{{ p.factura }}</td>
+                    <td class="p-2.5">{{ p.fecha_vencimiento }}</td>
+                    <td class="p-2.5 text-right font-bold">${{ p.monto | number:'1.2-2' }}</td>
+                    <td class="p-2.5 text-right font-bold">${{ p.saldo | number:'1.2-2' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB: ACTIVOS FIJOS -->
+          <div *ngIf="excelActiveModuleTab === 'activos'">
+            <div *ngIf="excelAnalysis.fixedAssets.length === 0" class="py-8 text-center text-xs text-gray-400">
+              No se detectaron activos fijos reales (las filas de ejemplo se omiten automáticamente).
+            </div>
+            <div *ngIf="excelAnalysis.fixedAssets.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-auto max-h-[38vh]">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0 z-10">
+                  <tr>
+                    <th class="p-2.5">Sel</th>
+                    <th class="p-2.5">Código</th>
+                    <th class="p-2.5">Descripción</th>
+                    <th class="p-2.5 text-right">Costo</th>
+                    <th class="p-2.5 text-right">Vida (años)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                  <tr *ngFor="let a of filteredExcelAssets" [class.opacity-50]="!a.selected">
+                    <td class="p-2.5"><input type="checkbox" [(ngModel)]="a.selected" /></td>
+                    <td class="p-2.5 font-mono">{{ a.codigo }}</td>
+                    <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ a.descripcion }}</td>
+                    <td class="p-2.5 text-right font-bold">${{ a.costo | number:'1.2-2' }}</td>
+                    <td class="p-2.5 text-right">{{ a.vida_util }}</td>
                   </tr>
                 </tbody>
               </table>

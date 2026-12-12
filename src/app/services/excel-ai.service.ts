@@ -10,6 +10,8 @@ export type ExcelModuleType =
   | 'movimientos'
   | 'categorias'
   | 'cxc'
+  | 'cxp'
+  | 'activos'
   | 'planilla'
   | 'impuestos'
   | 'resumen';
@@ -103,12 +105,56 @@ export interface ExcelEmployeeProposal {
   reason: string;
 }
 
+export interface ExcelPayableProposal {
+  id: string;
+  selected: boolean;
+  workbookName: string;
+  sheetName: string;
+  proveedor: string;
+  factura: string;
+  fecha_emision: string;
+  fecha_vencimiento: string;
+  monto: number;
+  pagado: number;
+  saldo: number;
+  estado: 'Pendiente' | 'Pagada' | 'Vencida';
+  observacion: string;
+  reason: string;
+}
+
+export interface ExcelFixedAssetProposal {
+  id: string;
+  selected: boolean;
+  workbookName: string;
+  sheetName: string;
+  codigo: string;
+  descripcion: string;
+  fecha_adquisicion: string;
+  costo: number;
+  valor_residual: number;
+  vida_util: number;
+  meses_transcurridos: number;
+  depreciacion_acumulada: number;
+  estado: string;
+  reason: string;
+}
+
 export interface ExcelTaxProposal {
   id: string;
   selected: boolean;
   workbookName: string;
   sheetName: string;
   label: string;
+  fecha: string;
+  periodo_declarado: string;
+  base_imponible: number;
+  monto_declarado: number;
+  monto_pagado: number;
+  fecha_pago: string;
+  referencia: string;
+  banco: string;
+  estado: string;
+  observacion: string;
   iva_porcentaje: number;
   retencion_porcentaje: number;
   amount: number;
@@ -123,6 +169,8 @@ export interface ExcelAnalysisResult {
   movements: ExcelMovementProposal[];
   categories: ExcelCategoryProposal[];
   invoices: ExcelInvoiceProposal[];
+  payables: ExcelPayableProposal[];
+  fixedAssets: ExcelFixedAssetProposal[];
   employees: ExcelEmployeeProposal[];
   taxes: ExcelTaxProposal[];
 }
@@ -249,6 +297,8 @@ export class ExcelAiService {
             movements: resp.data.movements,
             categories: resp.data.categories || localResult.categories,
             invoices: resp.data.invoices || localResult.invoices,
+            payables: resp.data.payables || localResult.payables,
+            fixedAssets: resp.data.fixedAssets || localResult.fixedAssets,
             employees: resp.data.employees || localResult.employees,
             taxes: resp.data.taxes || localResult.taxes
           };
@@ -355,6 +405,8 @@ export class ExcelAiService {
     const categories: ExcelCategoryProposal[] = [];
     const movements: ExcelMovementProposal[] = [];
     const invoices: ExcelInvoiceProposal[] = [];
+    const payables: ExcelPayableProposal[] = [];
+    const fixedAssets: ExcelFixedAssetProposal[] = [];
     const employees: ExcelEmployeeProposal[] = [];
     const taxes: ExcelTaxProposal[] = [];
 
@@ -429,6 +481,30 @@ export class ExcelAiService {
               ? `${extracted.length} facturas / cuentas por cobrar`
               : 'Sin registros reales (solo filas de ejemplo o vacías)'
           });
+        } else if (module === 'cxp') {
+          const extracted = this.extractPayables(sheet);
+          payables.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'cxp',
+            rowCount: extracted.length,
+            note: extracted.length > 0
+              ? `${extracted.length} cuentas por pagar`
+              : 'Sin registros reales (solo filas de ejemplo o vacías)'
+          });
+        } else if (module === 'activos') {
+          const extracted = this.extractFixedAssets(sheet);
+          fixedAssets.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'activos',
+            rowCount: extracted.length,
+            note: extracted.length > 0
+              ? `${extracted.length} activos fijos`
+              : 'Sin registros reales (solo filas de ejemplo o vacías)'
+          });
         } else if (module === 'planilla') {
           const extracted = this.extractEmployees(sheet);
           employees.push(...extracted);
@@ -471,6 +547,8 @@ export class ExcelAiService {
     if (newCats > 0 || categories.length > 0) parts.push(`${categories.length} categorías (${newCats} nuevas)`);
     if (movements.length > 0) parts.push(`${movements.length} movimientos (${activeMovs} listos)`);
     if (invoices.length > 0) parts.push(`${invoices.length} CxC`);
+    if (payables.length > 0) parts.push(`${payables.length} CxP`);
+    if (fixedAssets.length > 0) parts.push(`${fixedAssets.length} activos fijos`);
     if (employees.length > 0) parts.push(`${employees.length} nómina`);
     if (taxes.length > 0) parts.push(`${taxes.length} impuestos`);
 
@@ -486,6 +564,8 @@ export class ExcelAiService {
       movements,
       categories,
       invoices,
+      payables,
+      fixedAssets,
       employees,
       taxes
     };
@@ -507,8 +587,6 @@ export class ExcelAiService {
       name.includes('flujo_caja') ||
       name.includes('conciliacion') ||
       name.includes('detalle_pendientes') ||
-      name.includes('cxp') ||
-      name.includes('activos_fijos') ||
       name.includes('dashboard') ||
       name.includes('informe') ||
       name.includes('alerta') ||
@@ -541,6 +619,25 @@ export class ExcelAiService {
       (hasHdr('cliente') && (hasHdr('factura') || hasHdr('vencimiento')))
     ) {
       return 'cxc';
+    }
+
+    // CxP / Payables
+    if (
+      name.includes('cxp') ||
+      name.includes('pagar') ||
+      (hasHdr('proveedor') && (hasHdr('factura') || hasHdr('vencimiento') || hasHdr('saldo')))
+    ) {
+      return 'cxp';
+    }
+
+    // Activos Fijos
+    if (
+      name.includes('activos_fijos') ||
+      name.includes('activos fijos') ||
+      name.includes('depreciacion') ||
+      (hasHdr('vida util') && hasHdr('costo'))
+    ) {
+      return 'activos';
     }
 
     // Payroll
@@ -861,6 +958,91 @@ export class ExcelAiService {
     return out;
   }
 
+  private extractPayables(sheet: ParsedExcelSheet): ExcelPayableProposal[] {
+    const out: ExcelPayableProposal[] = [];
+
+    sheet.rows.forEach((row, idx) => {
+      if (this.isExampleOrTotalRow(row)) return;
+
+      const proveedor = this.pickField(row, ['proveedor', 'acreedor', 'razon social', 'nombre']);
+      const monto = this.parseAmount(this.pickField(row, ['monto', 'total', 'saldo', 'importe']));
+      if (!proveedor || monto <= 0) return;
+
+      const pagado = this.parseAmount(this.pickField(row, ['pagado', 'abonado']));
+      const saldoRaw = this.parseAmount(this.pickField(row, ['saldo', 'pendiente']));
+      const saldo = saldoRaw > 0 ? saldoRaw : Math.max(0, Math.round((monto - pagado) * 100) / 100);
+      const factura = this.pickField(row, ['factura', 'numero', 'referencia']) || `CXP-${idx + 1}`;
+      const emision = this.formatDate(this.pickField(row, ['fecha emision', 'fecha', 'emision']));
+      const vencimiento = this.formatDate(this.pickField(row, ['fecha vencimiento', 'vencimiento'])) || emision;
+      const obs = this.pickField(row, ['observacion', 'concepto', 'detalle']);
+      const estadoRaw = this.normalizeText(this.pickField(row, ['estado']));
+      const estado: 'Pendiente' | 'Pagada' | 'Vencida' =
+        estadoRaw.includes('pagad') || saldo <= 0
+          ? 'Pagada'
+          : estadoRaw.includes('vencid')
+            ? 'Vencida'
+            : 'Pendiente';
+
+      out.push({
+        id: `cxp-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
+        selected: true,
+        workbookName: sheet.workbookName,
+        sheetName: sheet.sheetName,
+        proveedor,
+        factura,
+        fecha_emision: emision,
+        fecha_vencimiento: vencimiento,
+        monto: Math.round(monto * 100) / 100,
+        pagado: Math.round(pagado * 100) / 100,
+        saldo: Math.round(saldo * 100) / 100,
+        estado,
+        observacion: obs,
+        reason: `Cuenta por pagar detectada en ${sheet.sheetName}`
+      });
+    });
+
+    return out;
+  }
+
+  private extractFixedAssets(sheet: ParsedExcelSheet): ExcelFixedAssetProposal[] {
+    const out: ExcelFixedAssetProposal[] = [];
+
+    sheet.rows.forEach((row, idx) => {
+      if (this.isExampleOrTotalRow(row)) return;
+
+      const descripcion = this.pickField(row, ['descripcion', 'activo', 'nombre', 'equipo']);
+      const costo = this.parseAmount(this.pickField(row, ['costo', 'valor adquisicion', 'monto']));
+      if (!descripcion || costo <= 0) return;
+
+      const codigo = this.pickField(row, ['codigo', 'cod']) || `AF-${idx + 1}`;
+      const fecha = this.formatDate(this.pickField(row, ['fecha adquisicion', 'fecha', 'adquisicion']));
+      const residual = this.parseAmount(this.pickField(row, ['valor residual', 'residual']));
+      const vida = this.parseAmount(this.pickField(row, ['vida util', 'vida'])) || 5;
+      const meses = this.parseAmount(this.pickField(row, ['meses transcurridos', 'meses'])) || 0;
+      const depAcum = this.parseAmount(this.pickField(row, ['depreciacion acumulada', 'acumulada'])) || 0;
+      const estado = this.pickField(row, ['estado']) || 'En uso';
+
+      out.push({
+        id: `af-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
+        selected: true,
+        workbookName: sheet.workbookName,
+        sheetName: sheet.sheetName,
+        codigo,
+        descripcion,
+        fecha_adquisicion: fecha,
+        costo: Math.round(costo * 100) / 100,
+        valor_residual: Math.round(residual * 100) / 100,
+        vida_util: vida,
+        meses_transcurridos: Math.round(meses),
+        depreciacion_acumulada: Math.round(depAcum * 100) / 100,
+        estado,
+        reason: `Activo fijo detectado en ${sheet.sheetName}`
+      });
+    });
+
+    return out;
+  }
+
   private extractTaxes(sheet: ParsedExcelSheet): ExcelTaxProposal[] {
     const out: ExcelTaxProposal[] = [];
 
@@ -869,7 +1051,9 @@ export class ExcelAiService {
 
       const label = this.pickField(row, ['tipo de impuesto', 'impuesto', 'tipo', 'concepto', 'descripcion', 'nombre']);
       const base = this.parseAmount(this.pickField(row, ['base imponible', 'base']));
-      const amount = this.parseAmount(this.pickField(row, ['monto declarado', 'monto pagado', 'monto', 'saldo', 'total', 'valor']));
+      const declared = this.parseAmount(this.pickField(row, ['monto declarado', 'monto', 'saldo', 'total', 'valor']));
+      const paid = this.parseAmount(this.pickField(row, ['monto pagado', 'pagado']));
+      const amount = declared > 0 ? declared : paid;
       let rate = this.parseAmount(this.pickField(row, ['tasa', 'porcentaje', 'iva', 'itbms', 'retencion']));
 
       if (!label || (amount <= 0 && rate <= 0)) return;
@@ -880,17 +1064,34 @@ export class ExcelAiService {
 
       const norm = this.normalizeText(label);
       const isRet = norm.includes('retencion') || norm.includes('isr');
+      const fecha = this.formatDate(this.pickField(row, ['fecha']));
+      const periodo = this.pickField(row, ['periodo declarado', 'periodo']);
+      const fechaPago = this.formatDate(this.pickField(row, ['fecha de pago', 'fecha pago']));
+      const referencia = this.pickField(row, ['referencia', 'ref']);
+      const banco = this.pickField(row, ['banco']);
+      const estado = this.pickField(row, ['estado']) || (paid >= amount && amount > 0 ? 'Pagado' : 'Pendiente');
+      const observacion = this.pickField(row, ['observacion', 'nota']);
 
       out.push({
         id: `tax-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
-        selected: rate > 0 && rate <= 30,
+        selected: true,
         workbookName: sheet.workbookName,
         sheetName: sheet.sheetName,
         label,
+        fecha,
+        periodo_declarado: periodo,
+        base_imponible: Math.round(base * 100) / 100,
+        monto_declarado: Math.round(declared * 100) / 100,
+        monto_pagado: Math.round(paid * 100) / 100,
+        fecha_pago: fechaPago,
+        referencia,
+        banco,
+        estado,
+        observacion,
         iva_porcentaje: !isRet && rate > 0 && rate <= 30 ? rate : 7,
         retencion_porcentaje: isRet && rate > 0 && rate <= 30 ? rate : 0,
         amount: Math.round(amount * 100) / 100,
-        reason: `Registro fiscal en ${sheet.sheetName}`
+        reason: `Declaración / registro fiscal en ${sheet.sheetName}`
       });
     });
 

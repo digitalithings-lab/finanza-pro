@@ -26,7 +26,7 @@ import {
   RefreshCw,
   Search
 } from 'lucide-angular';
-import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso } from '../../services/data.service';
+import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso, Payable, FixedAsset, TaxDeclaration } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
 import { AiReceiptService, ReceiptClassificationResult, DocumentAnalysisItem, AccountType } from '../../services/ai-receipt.service';
 import {
@@ -34,9 +34,11 @@ import {
   ExcelAnalysisResult,
   ExcelCategoryProposal,
   ExcelEmployeeProposal,
+  ExcelFixedAssetProposal,
   ExcelInvoiceProposal,
   ExcelModuleType,
   ExcelMovementProposal,
+  ExcelPayableProposal,
   ParsedExcelWorkbook
 } from '../../services/excel-ai.service';
 import { firstValueFrom } from 'rxjs';
@@ -98,7 +100,48 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   employeeSearch = '';
   payrollSearch = '';
   cashflowSearch = '';
+  payableSearch = '';
+  assetSearch = '';
+  taxDeclSearch = '';
   excelSearchTerm = '';
+
+  // Cuentas por Pagar (CxP)
+  payables: Payable[] = [];
+  newPayable = {
+    proveedor: '',
+    factura: '',
+    fecha_emision: new Date().toISOString().split('T')[0],
+    fecha_vencimiento: '',
+    monto: 0,
+    pagado: 0,
+    observacion: ''
+  };
+
+  // Activos Fijos
+  fixedAssets: FixedAsset[] = [];
+  newAsset = {
+    codigo: '',
+    descripcion: '',
+    fecha_adquisicion: new Date().toISOString().split('T')[0],
+    costo: 0,
+    valor_residual: 0,
+    vida_util: 5,
+    meses_transcurridos: 0
+  };
+
+  // Declaraciones de Impuestos
+  taxDeclarations: TaxDeclaration[] = [];
+  newTaxDeclaration = {
+    fecha: new Date().toISOString().split('T')[0],
+    tipo_impuesto: 'ITBMS',
+    periodo_declarado: '',
+    base_imponible: 0,
+    monto_declarado: 0,
+    monto_pagado: 0,
+    referencia: '',
+    banco: '',
+    observacion: ''
+  };
   readonly Sparkles = Sparkles;
   readonly RefreshCw = RefreshCw;
   private lastDocsFetchAt = 0;
@@ -131,7 +174,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   isDraggingExcel = false;
   excelWorkbooks: ParsedExcelWorkbook[] = [];
   excelAnalysis: ExcelAnalysisResult | null = null;
-  excelActiveModuleTab: 'movimientos' | 'categorias' | 'cxc' | 'planilla' | 'impuestos' = 'movimientos';
+  excelActiveModuleTab: 'movimientos' | 'categorias' | 'cxc' | 'cxp' | 'activos' | 'planilla' | 'impuestos' = 'movimientos';
   excelApplyProgress = '';
   readonly excelAccountTypes: AccountType[] = ['Ingreso', 'Gasto', 'Costo', 'Activo', 'Pasivo', 'Patrimonio'];
 
@@ -1154,6 +1197,7 @@ public datas:any
 
   onTaxesTab() {
     this.getConfigImpuestos();
+    this.getDeclaracionesImpuestos();
   }
 
   getConfigImpuestos() {
@@ -1225,7 +1269,7 @@ public datas:any
       map[mes].entradas += f.total;
     });
 
-    this.transactions.filter(t => t.tipo === 'Gasto').forEach(t => {
+    this.transactions.filter(t => t.tipo === 'Gasto' || String(t.tipo) === 'Costo').forEach(t => {
       const mes = t.date.slice(0, 7);
       if (!map[mes]) map[mes] = { entradas: 0, salidas: 0 };
       map[mes].salidas += t.amount;
@@ -1391,7 +1435,252 @@ public datas:any
     const q = this.excelSearchTerm.trim().toLowerCase();
     if (!q) return list;
     return list.filter((t) =>
-      `${t.label} ${t.iva_porcentaje} ${t.retencion_porcentaje} ${t.amount}`.toLowerCase().includes(q)
+      `${t.label} ${t.periodo_declarado} ${t.iva_porcentaje} ${t.retencion_porcentaje} ${t.amount}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredExcelPayables(): ExcelPayableProposal[] {
+    const list = this.excelAnalysis?.payables ?? [];
+    const q = this.excelSearchTerm.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((p) =>
+      `${p.proveedor} ${p.factura} ${p.fecha_vencimiento} ${p.monto} ${p.estado}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredExcelAssets(): ExcelFixedAssetProposal[] {
+    const list = this.excelAnalysis?.fixedAssets ?? [];
+    const q = this.excelSearchTerm.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((a) =>
+      `${a.codigo} ${a.descripcion} ${a.costo} ${a.estado}`.toLowerCase().includes(q)
+    );
+  }
+
+  // ============ Cuentas por Pagar (CxP) ============
+
+  onPayablesTab() {
+    this.getCxp();
+  }
+
+  getCxp() {
+    this.dataService.getCxp({ idcliente: this.ids, idcreador: this.tenantId }).subscribe(resp => {
+      if (resp?.ok) {
+        this.payables = (resp.data || []).map((r: any) => ({
+          id: String(r.id),
+          idcliente: String(r.idcliente),
+          idcreador: String(r.idcreador),
+          proveedor: r.proveedor,
+          factura: r.factura,
+          fecha_emision: r.fecha_emision,
+          fecha_vencimiento: r.fecha_vencimiento,
+          monto: Number(r.monto),
+          pagado: Number(r.pagado),
+          saldo: Number(r.saldo),
+          estado: r.estado,
+          observacion: r.observacion
+        }));
+      }
+    });
+  }
+
+  crearCxp() {
+    if (!this.newPayable.proveedor || !this.newPayable.monto) return;
+    this.dataService.crearCxp({
+      idcliente: this.ids,
+      idcreador: this.tenantId,
+      ...this.newPayable
+    }).subscribe(resp => {
+      if (resp?.ok) {
+        this.getCxp();
+        this.newPayable = {
+          proveedor: '',
+          factura: '',
+          fecha_emision: new Date().toISOString().split('T')[0],
+          fecha_vencimiento: '',
+          monto: 0,
+          pagado: 0,
+          observacion: ''
+        };
+      }
+    });
+  }
+
+  pagarCxp(item: Payable) {
+    this.dataService.pagarCxp({ id: item.id }).subscribe(resp => {
+      if (resp?.ok) this.getCxp();
+    });
+  }
+
+  eliminarCxp(item: Payable) {
+    this.dataService.eliminarCxp({ id: item.id }).subscribe(resp => {
+      if (resp?.ok) this.getCxp();
+    });
+  }
+
+  get filteredPayables(): Payable[] {
+    const q = this.payableSearch.trim().toLowerCase();
+    if (!q) return this.payables;
+    return this.payables.filter(p =>
+      `${p.proveedor} ${p.factura} ${p.estado} ${p.observacion || ''}`.toLowerCase().includes(q)
+    );
+  }
+
+  get totalPorPagar(): number {
+    return this.payables.filter(p => p.estado !== 'Pagada').reduce((a, b) => a + b.saldo, 0);
+  }
+
+  get totalCxpPagado(): number {
+    return this.payables.reduce((a, b) => a + b.pagado, 0);
+  }
+
+  get totalCxpVencido(): number {
+    return this.payables.filter(p => p.estado === 'Vencida').reduce((a, b) => a + b.saldo, 0);
+  }
+
+  // ============ Activos Fijos ============
+
+  onAssetsTab() {
+    this.getActivosFijos();
+  }
+
+  getActivosFijos() {
+    this.dataService.getActivosFijos({ idcliente: this.ids, idcreador: this.tenantId }).subscribe(resp => {
+      if (resp?.ok) {
+        this.fixedAssets = (resp.data || []).map((r: any) => ({
+          id: String(r.id),
+          idcliente: String(r.idcliente),
+          idcreador: String(r.idcreador),
+          codigo: r.codigo,
+          descripcion: r.descripcion,
+          fecha_adquisicion: r.fecha_adquisicion,
+          costo: Number(r.costo),
+          valor_residual: Number(r.valor_residual),
+          vida_util: Number(r.vida_util),
+          depreciacion_mensual: Number(r.depreciacion_mensual),
+          meses_transcurridos: Number(r.meses_transcurridos),
+          depreciacion_acumulada: Number(r.depreciacion_acumulada),
+          valor_libros: Number(r.valor_libros),
+          estado: r.estado
+        }));
+      }
+    });
+  }
+
+  crearActivoFijo() {
+    if (!this.newAsset.descripcion || !this.newAsset.costo) return;
+    this.dataService.crearActivoFijo({
+      idcliente: this.ids,
+      idcreador: this.tenantId,
+      ...this.newAsset
+    }).subscribe(resp => {
+      if (resp?.ok) {
+        this.getActivosFijos();
+        this.newAsset = {
+          codigo: '',
+          descripcion: '',
+          fecha_adquisicion: new Date().toISOString().split('T')[0],
+          costo: 0,
+          valor_residual: 0,
+          vida_util: 5,
+          meses_transcurridos: 0
+        };
+      }
+    });
+  }
+
+  eliminarActivoFijo(item: FixedAsset) {
+    this.dataService.eliminarActivoFijo({ id: item.id }).subscribe(resp => {
+      if (resp?.ok) this.getActivosFijos();
+    });
+  }
+
+  get filteredFixedAssets(): FixedAsset[] {
+    const q = this.assetSearch.trim().toLowerCase();
+    if (!q) return this.fixedAssets;
+    return this.fixedAssets.filter(a =>
+      `${a.codigo} ${a.descripcion} ${a.estado}`.toLowerCase().includes(q)
+    );
+  }
+
+  get totalCostoActivos(): number {
+    return this.fixedAssets.reduce((a, b) => a + b.costo, 0);
+  }
+
+  get totalDepAcumulada(): number {
+    return this.fixedAssets.reduce((a, b) => a + b.depreciacion_acumulada, 0);
+  }
+
+  get totalValorLibros(): number {
+    return this.fixedAssets.reduce((a, b) => a + b.valor_libros, 0);
+  }
+
+  // ============ Declaraciones de Impuestos ============
+
+  getDeclaracionesImpuestos() {
+    this.dataService.getDeclaracionesImpuestos({ idcliente: this.ids, idcreador: this.tenantId }).subscribe(resp => {
+      if (resp?.ok) {
+        this.taxDeclarations = (resp.data || []).map((r: any) => ({
+          id: String(r.id),
+          idcliente: String(r.idcliente),
+          idcreador: String(r.idcreador),
+          fecha: r.fecha,
+          tipo_impuesto: r.tipo_impuesto,
+          periodo_declarado: r.periodo_declarado,
+          base_imponible: Number(r.base_imponible),
+          monto_declarado: Number(r.monto_declarado),
+          monto_pagado: Number(r.monto_pagado),
+          fecha_pago: r.fecha_pago,
+          referencia: r.referencia,
+          banco: r.banco,
+          estado: r.estado,
+          observacion: r.observacion
+        }));
+      }
+    });
+  }
+
+  crearDeclaracionImpuesto() {
+    if (!this.newTaxDeclaration.tipo_impuesto) return;
+    this.dataService.crearDeclaracionImpuesto({
+      idcliente: this.ids,
+      idcreador: this.tenantId,
+      ...this.newTaxDeclaration
+    }).subscribe(resp => {
+      if (resp?.ok) {
+        this.getDeclaracionesImpuestos();
+        this.newTaxDeclaration = {
+          fecha: new Date().toISOString().split('T')[0],
+          tipo_impuesto: 'ITBMS',
+          periodo_declarado: '',
+          base_imponible: 0,
+          monto_declarado: 0,
+          monto_pagado: 0,
+          referencia: '',
+          banco: '',
+          observacion: ''
+        };
+      }
+    });
+  }
+
+  pagarDeclaracionImpuesto(item: TaxDeclaration) {
+    this.dataService.pagarDeclaracionImpuesto({ id: item.id }).subscribe(resp => {
+      if (resp?.ok) this.getDeclaracionesImpuestos();
+    });
+  }
+
+  eliminarDeclaracionImpuesto(item: TaxDeclaration) {
+    this.dataService.eliminarDeclaracionImpuesto({ id: item.id }).subscribe(resp => {
+      if (resp?.ok) this.getDeclaracionesImpuestos();
+    });
+  }
+
+  get filteredTaxDeclarations(): TaxDeclaration[] {
+    const q = this.taxDeclSearch.trim().toLowerCase();
+    if (!q) return this.taxDeclarations;
+    return this.taxDeclarations.filter(d =>
+      `${d.tipo_impuesto} ${d.periodo_declarado} ${d.estado} ${d.referencia || ''} ${d.banco || ''}`.toLowerCase().includes(q)
     );
   }
 
@@ -1490,6 +1779,8 @@ public datas:any
       if (result.movements.length > 0) this.excelActiveModuleTab = 'movimientos';
       else if (result.categories.length > 0) this.excelActiveModuleTab = 'categorias';
       else if (result.invoices.length > 0) this.excelActiveModuleTab = 'cxc';
+      else if (result.payables.length > 0) this.excelActiveModuleTab = 'cxp';
+      else if (result.fixedAssets.length > 0) this.excelActiveModuleTab = 'activos';
       else if (result.employees.length > 0) this.excelActiveModuleTab = 'planilla';
       else if (result.taxes.length > 0) this.excelActiveModuleTab = 'impuestos';
     } catch (err) {
@@ -1516,12 +1807,22 @@ public datas:any
     return (this.excelAnalysis?.employees ?? []).filter((e) => e.selected && Number(e.salario_base) > 0);
   }
 
+  get selectedExcelPayables(): ExcelPayableProposal[] {
+    return (this.excelAnalysis?.payables ?? []).filter((p) => p.selected && Number(p.monto) > 0);
+  }
+
+  get selectedExcelAssets(): ExcelFixedAssetProposal[] {
+    return (this.excelAnalysis?.fixedAssets ?? []).filter((a) => a.selected && Number(a.costo) > 0);
+  }
+
   get totalExcelSelectedCount(): number {
     const taxCount = (this.excelAnalysis?.taxes ?? []).filter((t) => t.selected).length;
     return (
       this.selectedExcelCategories.length +
       this.selectedExcelMovements.length +
       this.selectedExcelInvoices.length +
+      this.selectedExcelPayables.length +
+      this.selectedExcelAssets.length +
       this.selectedExcelEmployees.length +
       taxCount
     );
@@ -1566,6 +1867,8 @@ public datas:any
       case 'movimientos': return 'bg-blue-500/15 text-blue-600 dark:text-blue-300';
       case 'categorias': return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300';
       case 'cxc': return 'bg-amber-500/15 text-amber-600 dark:text-amber-300';
+      case 'cxp': return 'bg-orange-500/15 text-orange-600 dark:text-orange-300';
+      case 'activos': return 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300';
       case 'planilla': return 'bg-purple-500/15 text-purple-600 dark:text-purple-300';
       case 'impuestos': return 'bg-rose-500/15 text-rose-600 dark:text-rose-300';
       default: return 'bg-gray-500/15 text-gray-500 dark:text-slate-400';
@@ -1618,11 +1921,13 @@ public datas:any
       }
     }
 
-    // 2. Register selected movements
+    // 2. Ensure all movement categories exist, then bulk-insert movements with their real Excel dates
     const movsToCreate = this.selectedExcelMovements;
+    const bulkMovements: { idcategoria: any; descripcion: string; monto: number; tipo: string; fecha: string }[] = [];
+
     for (let i = 0; i < movsToCreate.length; i++) {
       const mov = movsToCreate[i];
-      this.excelApplyProgress = `Registrando movimientos (${i + 1}/${movsToCreate.length})...`;
+      this.excelApplyProgress = `Preparando categorías de movimientos (${i + 1}/${movsToCreate.length})...`;
       try {
         const rawTarget = (mov.suggestedCategoryName || '').trim();
         const validTarget = rawTarget && !/^\d+(\.\d+)?$/.test(rawTarget)
@@ -1667,21 +1972,34 @@ public datas:any
           continue;
         }
 
-        const movResp = await firstValueFrom(
-          this.dataService.insertarmovimiento({
-            idcliente: this.ids,
-            idcreador: this.tenantId,
-            descripcion: mov.description.trim(),
-            monto: Number(mov.amount),
-            idcategoria: category.id,
-            tipo: category.tipo,
-            fecha: mov.date
-          })
-        );
-        if (movResp?.ok) savedMovs++;
-        else errors++;
+        bulkMovements.push({
+          idcategoria: category.id,
+          descripcion: mov.description.trim(),
+          monto: Number(mov.amount),
+          tipo: category.tipo,
+          fecha: mov.date
+        });
       } catch {
         errors++;
+      }
+    }
+
+    const CHUNK = 80;
+    for (let i = 0; i < bulkMovements.length; i += CHUNK) {
+      const chunk = bulkMovements.slice(i, i + CHUNK);
+      this.excelApplyProgress = `Guardando movimientos (${Math.min(i + CHUNK, bulkMovements.length)}/${bulkMovements.length})...`;
+      try {
+        const bulkResp = await firstValueFrom(
+          this.dataService.insertarmovimientosbulk({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            movimientos: chunk
+          })
+        );
+        if (bulkResp?.ok) savedMovs += Number(bulkResp.count ?? chunk.length);
+        else errors += chunk.length;
+      } catch {
+        errors += chunk.length;
       }
     }
 
@@ -1815,8 +2133,95 @@ public datas:any
       }
     }
 
-    // 5. Apply tax rate config if selected
-    const selectedTax = (this.excelAnalysis?.taxes ?? []).find((t) => t.selected);
+    // 5. Register selected CxP payables
+    let savedPayables = 0;
+    const cxpToCreate = this.selectedExcelPayables;
+    for (let i = 0; i < cxpToCreate.length; i++) {
+      const p = cxpToCreate[i];
+      this.excelApplyProgress = `Registrando CxP (${i + 1}/${cxpToCreate.length})...`;
+      try {
+        const resp = await firstValueFrom(
+          this.dataService.crearCxp({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            proveedor: p.proveedor,
+            factura: p.factura,
+            fecha_emision: p.fecha_emision,
+            fecha_vencimiento: p.fecha_vencimiento,
+            monto: p.monto,
+            pagado: p.pagado,
+            saldo: p.saldo,
+            estado: p.estado,
+            observacion: p.observacion
+          })
+        );
+        if (resp?.ok) savedPayables++;
+        else errors++;
+      } catch {
+        errors++;
+      }
+    }
+
+    // 6. Register selected Fixed Assets
+    let savedAssets = 0;
+    const assetsToCreate = this.selectedExcelAssets;
+    for (let i = 0; i < assetsToCreate.length; i++) {
+      const a = assetsToCreate[i];
+      this.excelApplyProgress = `Registrando Activos Fijos (${i + 1}/${assetsToCreate.length})...`;
+      try {
+        const resp = await firstValueFrom(
+          this.dataService.crearActivoFijo({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            codigo: a.codigo,
+            descripcion: a.descripcion,
+            fecha_adquisicion: a.fecha_adquisicion,
+            costo: a.costo,
+            valor_residual: a.valor_residual,
+            vida_util: a.vida_util,
+            meses_transcurridos: a.meses_transcurridos,
+            depreciacion_acumulada: a.depreciacion_acumulada,
+            estado: a.estado
+          })
+        );
+        if (resp?.ok) savedAssets++;
+        else errors++;
+      } catch {
+        errors++;
+      }
+    }
+
+    // 7. Apply tax declarations & tax rate config if selected
+    let savedTaxDecls = 0;
+    const selectedTaxes = (this.excelAnalysis?.taxes ?? []).filter((t) => t.selected);
+    for (let i = 0; i < selectedTaxes.length; i++) {
+      const t = selectedTaxes[i];
+      this.excelApplyProgress = `Registrando Impuestos (${i + 1}/${selectedTaxes.length})...`;
+      try {
+        const resp = await firstValueFrom(
+          this.dataService.crearDeclaracionImpuesto({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            fecha: t.fecha,
+            tipo_impuesto: t.label,
+            periodo_declarado: t.periodo_declarado,
+            base_imponible: t.base_imponible,
+            monto_declarado: t.monto_declarado,
+            monto_pagado: t.monto_pagado,
+            fecha_pago: t.fecha_pago,
+            referencia: t.referencia,
+            banco: t.banco,
+            estado: t.estado,
+            observacion: t.observacion
+          })
+        );
+        if (resp?.ok) savedTaxDecls++;
+        else errors++;
+      } catch {
+        errors++;
+      }
+    }
+    const selectedTax = selectedTaxes[0];
     if (selectedTax) {
       try {
         await firstValueFrom(
@@ -1828,7 +2233,7 @@ public datas:any
           })
         );
       } catch {
-        errors++;
+        // ignore config error
       }
     }
 
@@ -1841,20 +2246,27 @@ public datas:any
     this.getCategoriesByTipo();
     this.getmovimientos();
     if (savedInvoices > 0) this.getFacturas();
+    if (savedPayables > 0) this.getCxp();
+    if (savedAssets > 0) this.getActivosFijos();
     if (savedEmployees > 0 || savedPayrollPayments > 0) {
       this.getEmpleados();
       this.getPagosNomina();
     }
-    if (selectedTax) this.getConfigImpuestos();
+    if (selectedTax || savedTaxDecls > 0) {
+      this.getConfigImpuestos();
+      this.getDeclaracionesImpuestos();
+    }
     this.evaluarProcesoConIa(true);
 
     const summaryParts: string[] = [];
     if (savedCats > 0) summaryParts.push(`${savedCats} categorías`);
     if (savedMovs > 0) summaryParts.push(`${savedMovs} movimientos`);
     if (savedInvoices > 0) summaryParts.push(`${savedInvoices} facturas CxC`);
+    if (savedPayables > 0) summaryParts.push(`${savedPayables} CxP`);
+    if (savedAssets > 0) summaryParts.push(`${savedAssets} activos fijos`);
     if (savedEmployees > 0) summaryParts.push(`${savedEmployees} colaboradores`);
     if (savedPayrollPayments > 0) summaryParts.push(`${savedPayrollPayments} pagos de nómina`);
-    if (selectedTax) summaryParts.push('config. impuestos');
+    if (savedTaxDecls > 0) summaryParts.push(`${savedTaxDecls} declaraciones fiscales`);
 
     this.showNotification(
       errors === 0
