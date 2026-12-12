@@ -506,6 +506,16 @@ export class ExcelAiService {
       name.includes('balance general') ||
       name.includes('flujo_caja') ||
       name.includes('conciliacion') ||
+      name.includes('detalle_pendientes') ||
+      name.includes('cxp') ||
+      name.includes('activos_fijos') ||
+      name.includes('dashboard') ||
+      name.includes('informe') ||
+      name.includes('alerta') ||
+      name.includes('configuracion') ||
+      name.includes('bitacora') ||
+      name.includes('datos grafico') ||
+      name.includes('nota') ||
       name.includes('resumen') ||
       name.includes('guia') ||
       name.includes('instruccion')
@@ -648,7 +658,10 @@ export class ExcelAiService {
         'detalle',
         'glosa'
       ]);
-      const counterparty = this.pickField(row, ['contraparte', 'beneficiario', 'tercero', 'proveedor', 'cliente']);
+      const rawCounterparty = this.pickField(row, ['contraparte', 'beneficiario', 'tercero', 'proveedor', 'cliente']);
+      const counterparty = rawCounterparty && !/^\d+(\.\d+)?$/.test(rawCounterparty.trim()) && rawCounterparty.trim().length >= 2
+        ? rawCounterparty.trim()
+        : '';
       const reference = this.pickField(row, ['referencia', 'ref']);
 
       const entrada = this.parseAmount(this.pickField(row, ['entrada', 'credito', 'abono', 'ingreso']));
@@ -691,7 +704,9 @@ export class ExcelAiService {
         normCat.includes('por identificar') ||
         !catFromSheet;
 
-      const fullDesc = [descMain, counterparty && counterparty !== descMain ? `(${counterparty})` : '']
+      const descAlreadyHasCounterparty =
+        counterparty && this.normalizeText(descMain).includes(this.normalizeText(counterparty));
+      const fullDesc = [descMain, counterparty && !descAlreadyHasCounterparty ? `(${counterparty})` : '']
         .filter(Boolean)
         .join(' ') || counterparty || catFromSheet || `Movimiento ${idx + 1}`;
 
