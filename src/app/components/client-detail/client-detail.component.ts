@@ -28,7 +28,16 @@ import {
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
 import { AiReceiptService, ReceiptClassificationResult, DocumentAnalysisItem, AccountType } from '../../services/ai-receipt.service';
-import { ExcelAiService, ExcelAnalysisResult, ExcelProposedEntry, ParsedExcelWorkbook } from '../../services/excel-ai.service';
+import {
+  ExcelAiService,
+  ExcelAnalysisResult,
+  ExcelCategoryProposal,
+  ExcelEmployeeProposal,
+  ExcelInvoiceProposal,
+  ExcelModuleType,
+  ExcelMovementProposal,
+  ParsedExcelWorkbook
+} from '../../services/excel-ai.service';
 import { firstValueFrom } from 'rxjs';
 
 @Component({
@@ -111,6 +120,8 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   isDraggingExcel = false;
   excelWorkbooks: ParsedExcelWorkbook[] = [];
   excelAnalysis: ExcelAnalysisResult | null = null;
+  excelActiveModuleTab: 'movimientos' | 'categorias' | 'cxc' | 'planilla' | 'impuestos' = 'movimientos';
+  excelApplyProgress = '';
   readonly excelAccountTypes: AccountType[] = ['Ingreso', 'Gasto', 'Costo', 'Activo', 'Pasivo', 'Patrimonio'];
 
   isGeneratingReport = false;
@@ -1288,6 +1299,8 @@ public datas:any
     this.excelWorkbooks = [];
     this.excelAnalysis = null;
     this.isDraggingExcel = false;
+    this.excelApplyProgress = '';
+    this.excelActiveModuleTab = 'movimientos';
   }
 
   closeExcelModal() {
@@ -1296,6 +1309,7 @@ public datas:any
     this.excelWorkbooks = [];
     this.excelAnalysis = null;
     this.isDraggingExcel = false;
+    this.excelApplyProgress = '';
   }
 
   onExcelDragOver(event: DragEvent) {
@@ -1325,21 +1339,16 @@ public datas:any
   private async processExcelFiles(files: File[]) {
     this.isAnalyzingExcel = true;
     try {
-      const parsedList: ParsedExcelWorkbook[] = [];
-      for (const file of files) {
-        const wb = await this.excelAiService.parseWorkbook(file);
-        if (wb.sheets.length > 0) {
-          parsedList.push(wb);
-        }
-      }
+      const parsedList = await this.excelAiService.parseFiles(files);
+      const valid = parsedList.filter((wb) => wb.sheets.length > 0);
 
-      if (parsedList.length === 0) {
-        this.showNotification('Ninguno de los archivos Excel seleccionados contiene hojas con datos.', 'error');
+      if (valid.length === 0) {
+        this.showNotification('Ninguno de los archivos Excel seleccionados contiene tablas con datos.', 'error');
         this.isAnalyzingExcel = false;
         return;
       }
 
-      this.excelWorkbooks = [...this.excelWorkbooks, ...parsedList];
+      this.excelWorkbooks = [...this.excelWorkbooks, ...valid];
       await this.runExcelAnalysis();
     } catch (err) {
       console.error(err);
@@ -1351,98 +1360,181 @@ public datas:any
   resetExcelImport() {
     this.excelWorkbooks = [];
     this.excelAnalysis = null;
+    this.excelApplyProgress = '';
   }
 
   private async runExcelAnalysis() {
     if (this.excelWorkbooks.length === 0) return;
 
-    const allEntries: ExcelProposedEntry[] = [];
-    let totalRows = 0;
+    const categories = (this.datas || [])
+      .filter((c: any) => c.tipo !== 'Grupo')
+      .map((c: any) => ({
+        id: c.id,
+        codigo: c.codigo ?? null,
+        nombre: c.nombre,
+        tipo: c.tipo
+      }));
 
-    for (const wb of this.excelWorkbooks) {
-      for (const sheet of wb.sheets) {
-        totalRows += sheet.rows.length;
-        const result = await this.excelAiService.analyzeSheet(
-          sheet.rows,
-          sheet.name,
-          String(this.ids || ''),
-          this.datas || [],
-          this.transactions || [],
-          this.datos?.nombre
-        );
-        result.entries.forEach((entry) => {
-          entry.sourceFile = `${wb.fileName} · ${sheet.name}`;
-          allEntries.push(entry);
-        });
-      }
+    try {
+      const result = await firstValueFrom(
+        this.excelAiService.analyzeWorkbooks(this.excelWorkbooks, categories, {
+          idcliente: String(this.ids || ''),
+          nombre: this.datos?.nombre || ''
+        })
+      );
+      this.excelAnalysis = result;
+
+      if (result.movements.length > 0) this.excelActiveModuleTab = 'movimientos';
+      else if (result.categories.length > 0) this.excelActiveModuleTab = 'categorias';
+      else if (result.invoices.length > 0) this.excelActiveModuleTab = 'cxc';
+      else if (result.employees.length > 0) this.excelActiveModuleTab = 'planilla';
+      else if (result.taxes.length > 0) this.excelActiveModuleTab = 'impuestos';
+    } catch (err) {
+      console.error(err);
+      this.showNotification('Error al analizar los archivos Excel.', 'error');
+    } finally {
+      this.isAnalyzingExcel = false;
     }
-
-    const toRegister = allEntries.filter((e) => e.action === 'register').length;
-    const duplicates = allEntries.filter((e) => e.action === 'skip_duplicate').length;
-
-    this.excelAnalysis = {
-      summary:
-        `Se analizaron ${this.excelWorkbooks.length} archivo(s) (${totalRows} filas). ` +
-        `Se proponen ${toRegister} asiento(s) para registrar` +
-        (duplicates > 0 ? ` y se detectaron ${duplicates} posible(s) duplicado(s).` : '.'),
-      source: 'local-analyzer',
-      entries: allEntries
-    };
-    this.isAnalyzingExcel = false;
   }
 
-  get selectedExcelEntries(): ExcelProposedEntry[] {
-    return (this.excelAnalysis?.entries ?? []).filter((e) => e.selected && Number(e.amount) > 0);
+  get selectedExcelMovements(): ExcelMovementProposal[] {
+    return (this.excelAnalysis?.movements ?? []).filter((m) => m.selected && Number(m.amount) > 0);
   }
 
-  get allExcelRowsSelected(): boolean {
-    const entries = this.excelAnalysis?.entries ?? [];
-    return entries.length > 0 && entries.every((e) => e.selected);
+  get selectedExcelCategories(): ExcelCategoryProposal[] {
+    return (this.excelAnalysis?.categories ?? []).filter((c) => c.selected && !c.alreadyExists && c.name.trim().length > 0);
+  }
+
+  get selectedExcelInvoices(): ExcelInvoiceProposal[] {
+    return (this.excelAnalysis?.invoices ?? []).filter((i) => i.selected && Number(i.subtotal) > 0);
+  }
+
+  get selectedExcelEmployees(): ExcelEmployeeProposal[] {
+    return (this.excelAnalysis?.employees ?? []).filter((e) => e.selected && Number(e.salario_base) > 0);
+  }
+
+  get totalExcelSelectedCount(): number {
+    const taxCount = (this.excelAnalysis?.taxes ?? []).filter((t) => t.selected).length;
+    return (
+      this.selectedExcelCategories.length +
+      this.selectedExcelMovements.length +
+      this.selectedExcelInvoices.length +
+      this.selectedExcelEmployees.length +
+      taxCount
+    );
+  }
+
+  get allExcelMovementsSelected(): boolean {
+    const list = this.excelAnalysis?.movements ?? [];
+    return list.length > 0 && list.every((m) => m.selected);
+  }
+
+  get allExcelCategoriesSelected(): boolean {
+    const list = (this.excelAnalysis?.categories ?? []).filter((c) => !c.alreadyExists);
+    return list.length > 0 && list.every((c) => c.selected);
   }
 
   get excelSelectedIncome(): number {
-    return this.selectedExcelEntries
-      .filter((e) => e.accountType === 'Ingreso')
-      .reduce((s, e) => s + Number(e.amount || 0), 0);
+    return this.selectedExcelMovements
+      .filter((m) => m.tipo === 'Ingreso')
+      .reduce((s, m) => s + Number(m.amount || 0), 0);
   }
 
   get excelSelectedExpenses(): number {
-    return this.selectedExcelEntries
-      .filter((e) => e.accountType === 'Gasto' || e.accountType === 'Costo')
-      .reduce((s, e) => s + Number(e.amount || 0), 0);
+    return this.selectedExcelMovements
+      .filter((m) => m.tipo === 'Gasto' || m.tipo === 'Costo')
+      .reduce((s, m) => s + Number(m.amount || 0), 0);
   }
 
-  toggleAllExcelRows(event: Event) {
+  toggleAllExcelMovements(event: Event) {
     const checked = (event.target as HTMLInputElement).checked;
-    this.excelAnalysis?.entries.forEach((e) => (e.selected = checked));
+    this.excelAnalysis?.movements.forEach((m) => (m.selected = checked));
+  }
+
+  toggleAllExcelCategories(event: Event) {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.excelAnalysis?.categories.forEach((c) => {
+      if (!c.alreadyExists) c.selected = checked;
+    });
+  }
+
+  getExcelModuleBadgeClass(module: ExcelModuleType): string {
+    switch (module) {
+      case 'movimientos': return 'bg-blue-500/15 text-blue-600 dark:text-blue-300';
+      case 'categorias': return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300';
+      case 'cxc': return 'bg-amber-500/15 text-amber-600 dark:text-amber-300';
+      case 'planilla': return 'bg-purple-500/15 text-purple-600 dark:text-purple-300';
+      case 'impuestos': return 'bg-rose-500/15 text-rose-600 dark:text-rose-300';
+      default: return 'bg-gray-500/15 text-gray-500 dark:text-slate-400';
+    }
   }
 
   async confirmExcelImport() {
-    const toApply = this.selectedExcelEntries;
-    if (toApply.length === 0 || this.isApplyingExcel) return;
+    if (this.totalExcelSelectedCount === 0 || this.isApplyingExcel) return;
 
     this.isApplyingExcel = true;
-    let saved = 0;
+    let savedCats = 0;
+    let savedMovs = 0;
+    let savedInvoices = 0;
+    let savedEmployees = 0;
     let errors = 0;
 
-    for (const entry of toApply) {
+    // 1. Create selected new categories
+    const catsToCreate = this.selectedExcelCategories;
+    for (let i = 0; i < catsToCreate.length; i++) {
+      const cat = catsToCreate[i];
+      this.excelApplyProgress = `Creando categorías (${i + 1}/${catsToCreate.length})...`;
       try {
+        const resp = await firstValueFrom(
+          this.dataService.insertarcategoria({
+            nombre: cat.name.trim(),
+            codigo: cat.code || null,
+            idcreador: this.tenantId,
+            idcliente: this.ids,
+            tipo: cat.tipo
+          })
+        );
+        if (resp?.ok) savedCats++;
+        else errors++;
+      } catch {
+        errors++;
+      }
+    }
+
+    if (catsToCreate.length > 0) {
+      try {
+        const catListResp = await firstValueFrom(
+          this.dataService.gettype({ idcliente: this.ids, idcreador: this.tenantId })
+        );
+        this.datas = catListResp?.data || [];
+        this.count = this.datas.length;
+      } catch {
+        // ignore refresh failure
+      }
+    }
+
+    // 2. Register selected movements
+    const movsToCreate = this.selectedExcelMovements;
+    for (let i = 0; i < movsToCreate.length; i++) {
+      const mov = movsToCreate[i];
+      this.excelApplyProgress = `Registrando movimientos (${i + 1}/${movsToCreate.length})...`;
+      try {
+        const targetName = (mov.suggestedCategoryName || '').trim().toLowerCase();
         let category = (this.datas || []).find(
           (c: any) =>
             c.tipo !== 'Grupo' &&
-            ((entry.matchedCategoryId && String(c.id) === String(entry.matchedCategoryId)) ||
-              (String(c.nombre || '').trim().toLowerCase() === entry.suggestedCategoryName.trim().toLowerCase() &&
-                c.tipo === entry.accountType))
+            ((mov.categoryId && String(c.id) === String(mov.categoryId)) ||
+              (targetName && String(c.nombre || '').trim().toLowerCase() === targetName && c.tipo === mov.tipo))
         );
 
-        if (!category) {
+        if (!category && targetName) {
           const createCatResp = await firstValueFrom(
             this.dataService.insertarcategoria({
-              nombre: entry.suggestedCategoryName.trim(),
+              nombre: mov.suggestedCategoryName.trim(),
               codigo: null,
               idcreador: this.tenantId,
               idcliente: this.ids,
-              tipo: entry.accountType
+              tipo: mov.tipo
             })
           );
           if (createCatResp?.ok) {
@@ -1451,12 +1543,11 @@ public datas:any
             );
             this.datas = catListResp?.data || [];
             this.count = this.datas.length;
-            const target = entry.suggestedCategoryName.trim().toLowerCase();
             category = (this.datas || []).find(
               (c: any) =>
                 c.tipo !== 'Grupo' &&
-                String(c.nombre || '').trim().toLowerCase() === target &&
-                c.tipo === entry.accountType
+                String(c.nombre || '').trim().toLowerCase() === targetName &&
+                c.tipo === mov.tipo
             );
           }
         }
@@ -1470,36 +1561,109 @@ public datas:any
           this.dataService.insertarmovimiento({
             idcliente: this.ids,
             idcreador: this.tenantId,
-            descripcion: entry.description.trim(),
-            monto: Number(entry.amount),
+            descripcion: mov.description.trim(),
+            monto: Number(mov.amount),
             idcategoria: category.id,
             tipo: category.tipo
           })
         );
+        if (movResp?.ok) savedMovs++;
+        else errors++;
+      } catch {
+        errors++;
+      }
+    }
 
-        if (movResp?.ok) {
-          saved++;
-        } else {
-          errors++;
-        }
+    // 3. Register selected CxC invoices
+    const invsToCreate = this.selectedExcelInvoices;
+    for (let i = 0; i < invsToCreate.length; i++) {
+      const inv = invsToCreate[i];
+      this.excelApplyProgress = `Registrando CxC (${i + 1}/${invsToCreate.length})...`;
+      try {
+        const resp = await firstValueFrom(
+          this.dataService.crearFactura({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            cliente_final: inv.cliente_final,
+            concepto: inv.concepto,
+            fecha_emision: inv.fecha_emision,
+            fecha_vencimiento: inv.fecha_vencimiento,
+            subtotal: inv.subtotal,
+            iva_porcentaje: inv.iva_porcentaje
+          })
+        );
+        if (resp?.ok) savedInvoices++;
+        else errors++;
+      } catch {
+        errors++;
+      }
+    }
+
+    // 4. Register selected employees
+    const empsToCreate = this.selectedExcelEmployees;
+    for (let i = 0; i < empsToCreate.length; i++) {
+      const emp = empsToCreate[i];
+      this.excelApplyProgress = `Registrando nómina (${i + 1}/${empsToCreate.length})...`;
+      try {
+        const resp = await firstValueFrom(
+          this.dataService.crearEmpleado({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            nombre: emp.nombre,
+            apellido: emp.apellido,
+            cargo: emp.cargo,
+            salario_base: emp.salario_base,
+            fecha_ingreso: emp.fecha_ingreso
+          })
+        );
+        if (resp?.ok) savedEmployees++;
+        else errors++;
+      } catch {
+        errors++;
+      }
+    }
+
+    // 5. Apply tax rate config if selected
+    const selectedTax = (this.excelAnalysis?.taxes ?? []).find((t) => t.selected);
+    if (selectedTax) {
+      try {
+        await firstValueFrom(
+          this.dataService.guardarConfigImpuestos({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            iva_porcentaje: selectedTax.iva_porcentaje,
+            retencion_porcentaje: selectedTax.retencion_porcentaje
+          })
+        );
       } catch {
         errors++;
       }
     }
 
     this.isApplyingExcel = false;
+    this.excelApplyProgress = '';
     this.showExcelModal = false;
     this.excelWorkbooks = [];
     this.excelAnalysis = null;
 
     this.getCategoriesByTipo();
     this.getmovimientos();
+    if (savedInvoices > 0) this.getFacturas();
+    if (savedEmployees > 0) this.getEmpleados();
+    if (selectedTax) this.getConfigImpuestos();
     this.evaluarProcesoConIa(true);
+
+    const summaryParts: string[] = [];
+    if (savedCats > 0) summaryParts.push(`${savedCats} categorías`);
+    if (savedMovs > 0) summaryParts.push(`${savedMovs} movimientos`);
+    if (savedInvoices > 0) summaryParts.push(`${savedInvoices} facturas CxC`);
+    if (savedEmployees > 0) summaryParts.push(`${savedEmployees} colaboradores`);
+    if (selectedTax) summaryParts.push('config. impuestos');
 
     this.showNotification(
       errors === 0
-        ? `${saved} movimiento(s) importados desde Excel y registrados en contabilidad.`
-        : `${saved} registrados, ${errors} con error.`,
+        ? `Importación completada: ${summaryParts.join(', ')}.`
+        : `Importado: ${summaryParts.join(', ')}. ${errors} con error.`,
       errors === 0 ? 'success' : 'error'
     );
   }

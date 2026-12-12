@@ -1,13 +1,24 @@
 <div class="fade-in space-y-6 pb-12" *ngIf="datos">
   <!-- Header -->
-  <div class="flex flex-wrap items-center gap-3 sm:gap-4 mb-2">
-    <a routerLink="/dashboard/clients" class="p-2 hover:bg-white dark:hover:bg-slate-800 rounded-xl text-gray-400 dark:text-slate-400 hover:text-navy-800 dark:hover:text-slate-100 transition-all border border-transparent hover:border-gray-100 dark:hover:border-slate-700 shrink-0">
-      <lucide-icon [img]="ArrowLeft" class="w-5 h-5"></lucide-icon>
-    </a>
-    <div class="min-w-0 flex-1">
-      <h1 class="text-xl sm:text-2xl font-bold text-navy-800 dark:text-slate-100 truncate">{{ datos.nombre }} {{datos.apellido}}</h1>
-      <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400 truncate">{{ datos.correo }} • <span class="font-semibold">{{ datos.tipo }}</span></p>
+  <div class="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-2">
+    <div class="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+      <a routerLink="/dashboard/clients" class="p-2 hover:bg-white dark:hover:bg-slate-800 rounded-xl text-gray-400 dark:text-slate-400 hover:text-navy-800 dark:hover:text-slate-100 transition-all border border-transparent hover:border-gray-100 dark:hover:border-slate-700 shrink-0">
+        <lucide-icon [img]="ArrowLeft" class="w-5 h-5"></lucide-icon>
+      </a>
+      <div class="min-w-0 flex-1">
+        <h1 class="text-xl sm:text-2xl font-bold text-navy-800 dark:text-slate-100 truncate">{{ datos.nombre }} {{datos.apellido}}</h1>
+        <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400 truncate">{{ datos.correo }} • <span class="font-semibold">{{ datos.tipo }}</span></p>
+      </div>
     </div>
+
+    <button
+      type="button"
+      (click)="openExcelModal()"
+      class="px-4 py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-all shadow-sm shrink-0"
+    >
+      <lucide-icon [img]="FileSpreadsheet" class="w-4 h-4"></lucide-icon>
+      <span>Importar Excel con IA</span>
+    </button>
   </div>
 
   <!-- Proceso Contable -->
@@ -382,17 +393,6 @@
               <lucide-icon [img]="Calculator" class="w-5 h-5 text-gray-400 dark:text-slate-400"></lucide-icon>
               Nuevo Movimiento
             </h3>
-
-            <div class="mb-3">
-              <button
-                type="button"
-                (click)="openExcelModal()"
-                class="w-full py-2.5 px-3 rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-2 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-all"
-              >
-                <lucide-icon [img]="FileSpreadsheet" class="w-4 h-4"></lucide-icon>
-                <span>Importar Excel con IA</span>
-              </button>
-            </div>
 
             <div *ngIf="!datas || datas.length === 0" class="text-center py-4 bg-amber-50 dark:bg-amber-500/15 rounded-xl">
               <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">Primero crea categorías en el tab <strong>Categorías</strong>.</p>
@@ -1454,7 +1454,7 @@
 
   <!-- Modal Importar Excel con IA -->
   <div *ngIf="showExcelModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4">
-    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
       <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -1462,7 +1462,7 @@
           </div>
           <div>
             <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Importar y Analizar Excel con IA</h3>
-            <p class="text-xs text-gray-500 dark:text-slate-400">Clasifica movimientos según la contabilidad del cliente y revisa antes de guardar</p>
+            <p class="text-xs text-gray-500 dark:text-slate-400">Detecta automáticamente qué hojas corresponden a Categorías, Movimientos, CxC, Planilla o Impuestos</p>
           </div>
         </div>
         <button type="button" (click)="closeExcelModal()" class="p-2 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800">
@@ -1485,22 +1485,22 @@
             <lucide-icon [img]="Upload" class="w-7 h-7"></lucide-icon>
           </div>
           <p class="text-sm font-bold text-navy-800 dark:text-slate-100">Arrastra o haz clic para seleccionar uno o más archivos Excel</p>
-          <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">Formatos soportados: .xlsx, .xls, .csv (selección múltiple habilitada)</p>
+          <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">Soporta libros multi-hoja (.xlsx, .xls, .csv) — la IA identifica el módulo de cada hoja</p>
         </div>
 
         <!-- Cargando análisis -->
         <div *ngIf="isAnalyzingExcel" class="py-12 text-center space-y-3">
           <div class="w-10 h-10 mx-auto border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin"></div>
-          <p class="text-sm font-bold text-navy-800 dark:text-slate-100">Analizando archivos Excel con IA...</p>
-          <p class="text-xs text-gray-500 dark:text-slate-400">Cruzando columnas contra las categorías y movimientos actuales.</p>
+          <p class="text-sm font-bold text-navy-800 dark:text-slate-100">Analizando hojas y determinando módulos con IA...</p>
+          <p class="text-xs text-gray-500 dark:text-slate-400">Detectando encabezados reales, catálogo contable, banca, CxC, planilla e impuestos.</p>
         </div>
 
-        <!-- Paso 2: Vista previa y confirmación -->
+        <!-- Paso 2: Vista previa multi-módulo -->
         <div *ngIf="excelAnalysis && !isAnalyzingExcel" class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
               <span *ngFor="let wb of excelWorkbooks" class="px-3 py-1 rounded-full bg-gray-100 dark:bg-slate-800 text-xs font-bold text-navy-800 dark:text-slate-200">
-                {{ wb.fileName }}
+                {{ wb.fileName }} ({{ wb.sheets.length }} hojas)
               </span>
             </div>
 
@@ -1514,82 +1514,263 @@
             </div>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-brand-500/10 border border-brand-500/20 text-xs text-navy-800 dark:text-slate-200">
-            <strong>Análisis:</strong> {{ excelAnalysis.summary }}
-          </div>
-
-          <div class="grid grid-cols-3 gap-3">
-            <div class="p-3 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700">
-              <p class="text-[10px] font-bold uppercase text-gray-400">Seleccionados</p>
-              <p class="text-base font-bold text-navy-800 dark:text-slate-100">{{ selectedExcelEntries.length }} / {{ excelAnalysis.entries.length }}</p>
-            </div>
-            <div class="p-3 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700">
-              <p class="text-[10px] font-bold uppercase text-gray-400">Ingresos propuestos</p>
-              <p class="text-base font-bold text-emerald-600 dark:text-emerald-400">${{ excelSelectedIncome | number:'1.2-2' }}</p>
-            </div>
-            <div class="p-3 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700">
-              <p class="text-[10px] font-bold uppercase text-gray-400">Gastos propuestos</p>
-              <p class="text-base font-bold text-red-500 dark:text-red-400">${{ excelSelectedExpenses | number:'1.2-2' }}</p>
+          <div class="p-3.5 rounded-xl bg-brand-500/10 border border-brand-500/20 text-xs text-navy-800 dark:text-slate-200 space-y-2">
+            <div><strong>Análisis IA:</strong> {{ excelAnalysis.summary }}</div>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <span *ngFor="let s of excelAnalysis.sheetDetections"
+                class="px-2 py-0.5 rounded-md text-[10px] font-bold"
+                [ngClass]="getExcelModuleBadgeClass(s.module)"
+                [title]="s.note">
+                {{ s.sheetName }} → {{ s.module | uppercase }} ({{ s.rowCount }})
+              </span>
             </div>
           </div>
 
-          <div class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
-            <table class="w-full text-xs text-left">
-              <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
-                <tr>
-                  <th class="p-2.5"><input type="checkbox" [checked]="allExcelRowsSelected" (change)="toggleAllExcelRows($event)" /></th>
-                  <th class="p-2.5">Descripción</th>
-                  <th class="p-2.5">Tipo</th>
-                  <th class="p-2.5">Categoría sugerida</th>
-                  <th class="p-2.5 text-right">Monto</th>
-                  <th class="p-2.5">Estado</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
-                <tr *ngFor="let row of excelAnalysis.entries" [class.opacity-50]="!row.selected">
-                  <td class="p-2.5"><input type="checkbox" [(ngModel)]="row.selected" /></td>
-                  <td class="p-2.5">
-                    <input type="text" [(ngModel)]="row.description" class="w-full px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" />
-                    <span class="block text-[10px] text-gray-400 mt-0.5">{{ row.sourceFile ? row.sourceFile + ' · ' : '' }}{{ row.reason }}</span>
-                  </td>
-                  <td class="p-2.5">
-                    <select [(ngModel)]="row.accountType" class="px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100">
-                      <option *ngFor="let t of excelAccountTypes" [value]="t">{{ t }}</option>
-                    </select>
-                  </td>
-                  <td class="p-2.5">
-                    <input type="text" [(ngModel)]="row.suggestedCategoryName" class="w-full px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" />
-                  </td>
-                  <td class="p-2.5 text-right">
-                    <input type="number" step="0.01" [(ngModel)]="row.amount" class="w-24 text-right font-bold px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" />
-                  </td>
-                  <td class="p-2.5">
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                      [ngClass]="{
-                        'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300': row.action === 'register',
-                        'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300': row.action === 'review',
-                        'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300': row.action === 'skip_duplicate'
-                      }">
-                      {{ row.action === 'register' ? 'Registrar' : row.action === 'skip_duplicate' ? 'Duplicado' : 'Revisar' }}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <!-- Warnings -->
+          <div *ngIf="excelAnalysis.warnings.length > 0" class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300">
+            <p *ngFor="let w of excelAnalysis.warnings">{{ w }}</p>
+          </div>
+
+          <!-- Module Tabs -->
+          <div class="flex flex-wrap gap-2 border-b border-gray-100 dark:border-slate-800 pb-2">
+            <button type="button" (click)="excelActiveModuleTab = 'movimientos'"
+              [ngClass]="excelActiveModuleTab === 'movimientos' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">
+              Movimientos ({{ excelAnalysis.movements.length }})
+            </button>
+            <button type="button" (click)="excelActiveModuleTab = 'categorias'"
+              [ngClass]="excelActiveModuleTab === 'categorias' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">
+              Categorías ({{ excelAnalysis.categories.length }})
+            </button>
+            <button type="button" (click)="excelActiveModuleTab = 'cxc'"
+              [ngClass]="excelActiveModuleTab === 'cxc' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">
+              CxC / Facturación ({{ excelAnalysis.invoices.length }})
+            </button>
+            <button type="button" (click)="excelActiveModuleTab = 'planilla'"
+              [ngClass]="excelActiveModuleTab === 'planilla' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">
+              Planilla ({{ excelAnalysis.employees.length }})
+            </button>
+            <button type="button" (click)="excelActiveModuleTab = 'impuestos'"
+              [ngClass]="excelActiveModuleTab === 'impuestos' ? 'bg-navy-800 text-white dark:bg-brand-600' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">
+              Impuestos ({{ excelAnalysis.taxes.length }})
+            </button>
+          </div>
+
+          <!-- TAB: MOVIMIENTOS -->
+          <div *ngIf="excelActiveModuleTab === 'movimientos'" class="space-y-3">
+            <div class="grid grid-cols-3 gap-3">
+              <div class="p-3 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700">
+                <p class="text-[10px] font-bold uppercase text-gray-400">Seleccionados</p>
+                <p class="text-base font-bold text-navy-800 dark:text-slate-100">{{ selectedExcelMovements.length }} / {{ excelAnalysis.movements.length }}</p>
+              </div>
+              <div class="p-3 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700">
+                <p class="text-[10px] font-bold uppercase text-gray-400">Ingresos propuestos</p>
+                <p class="text-base font-bold text-emerald-600 dark:text-emerald-400">${{ excelSelectedIncome | number:'1.2-2' }}</p>
+              </div>
+              <div class="p-3 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700">
+                <p class="text-[10px] font-bold uppercase text-gray-400">Gastos / Costos</p>
+                <p class="text-base font-bold text-red-500 dark:text-red-400">${{ excelSelectedExpenses | number:'1.2-2' }}</p>
+              </div>
+            </div>
+
+            <div *ngIf="excelAnalysis.movements.length === 0" class="py-8 text-center text-xs text-gray-400">
+              No se detectaron movimientos nuevos en los archivos cargados.
+            </div>
+
+            <div *ngIf="excelAnalysis.movements.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[36vh]">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                  <tr>
+                    <th class="p-2.5"><input type="checkbox" [checked]="allExcelMovementsSelected" (change)="toggleAllExcelMovements($event)" /></th>
+                    <th class="p-2.5">Fecha</th>
+                    <th class="p-2.5">Descripción</th>
+                    <th class="p-2.5">Tipo</th>
+                    <th class="p-2.5">Categoría</th>
+                    <th class="p-2.5 text-right">Monto</th>
+                    <th class="p-2.5">Estado</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                  <tr *ngFor="let row of excelAnalysis.movements" [class.opacity-50]="!row.selected">
+                    <td class="p-2.5"><input type="checkbox" [(ngModel)]="row.selected" /></td>
+                    <td class="p-2.5 whitespace-nowrap text-gray-500 dark:text-slate-400">{{ row.date }}</td>
+                    <td class="p-2.5 min-w-[220px]">
+                      <input type="text" [(ngModel)]="row.description" class="w-full px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" />
+                      <span class="block text-[10px] text-gray-400 mt-0.5">{{ row.sheetName }} · {{ row.reason }}</span>
+                    </td>
+                    <td class="p-2.5">
+                      <select [(ngModel)]="row.tipo" class="px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100">
+                        <option *ngFor="let t of excelAccountTypes" [value]="t">{{ t }}</option>
+                      </select>
+                    </td>
+                    <td class="p-2.5 min-w-[160px]">
+                      <input type="text" [(ngModel)]="row.suggestedCategoryName" class="w-full px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" />
+                    </td>
+                    <td class="p-2.5 text-right">
+                      <input type="number" step="0.01" [(ngModel)]="row.amount" class="w-24 text-right font-bold px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" />
+                    </td>
+                    <td class="p-2.5">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                        [ngClass]="{
+                          'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300': row.status === 'ready',
+                          'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300': row.status === 'review',
+                          'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300': row.status === 'excluded'
+                        }">
+                        {{ row.status === 'ready' ? 'Listo' : row.status === 'review' ? 'Revisar' : 'Excluido' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB: CATEGORÍAS -->
+          <div *ngIf="excelActiveModuleTab === 'categorias'">
+            <div *ngIf="excelAnalysis.categories.length === 0" class="py-8 text-center text-xs text-gray-400">
+              No se detectaron hojas de catálogo contable o categorías.
+            </div>
+            <div *ngIf="excelAnalysis.categories.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                  <tr>
+                    <th class="p-2.5"><input type="checkbox" [checked]="allExcelCategoriesSelected" (change)="toggleAllExcelCategories($event)" /></th>
+                    <th class="p-2.5">Código</th>
+                    <th class="p-2.5">Nombre de Categoría / Cuenta</th>
+                    <th class="p-2.5">Tipo</th>
+                    <th class="p-2.5">Estado</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                  <tr *ngFor="let cat of excelAnalysis.categories" [class.opacity-50]="!cat.selected">
+                    <td class="p-2.5"><input type="checkbox" [(ngModel)]="cat.selected" [disabled]="cat.alreadyExists" /></td>
+                    <td class="p-2.5 text-gray-500">{{ cat.code || '—' }}</td>
+                    <td class="p-2.5">
+                      <input type="text" [(ngModel)]="cat.name" [disabled]="cat.alreadyExists" class="w-full px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" />
+                    </td>
+                    <td class="p-2.5">
+                      <select [(ngModel)]="cat.tipo" [disabled]="cat.alreadyExists" class="px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100">
+                        <option *ngFor="let t of excelAccountTypes" [value]="t">{{ t }}</option>
+                      </select>
+                    </td>
+                    <td class="p-2.5">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                        [ngClass]="cat.alreadyExists ? 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'">
+                        {{ cat.alreadyExists ? 'Ya existe' : 'Nueva' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB: CXC / FACTURACIÓN -->
+          <div *ngIf="excelActiveModuleTab === 'cxc'">
+            <div *ngIf="excelAnalysis.invoices.length === 0" class="py-8 text-center text-xs text-gray-400">
+              No se detectaron cuentas por cobrar reales (las filas de ejemplo se omiten automáticamente).
+            </div>
+            <div *ngIf="excelAnalysis.invoices.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                  <tr>
+                    <th class="p-2.5">Sel</th>
+                    <th class="p-2.5">Cliente</th>
+                    <th class="p-2.5">Concepto</th>
+                    <th class="p-2.5">Vencimiento</th>
+                    <th class="p-2.5 text-right">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                  <tr *ngFor="let inv of excelAnalysis.invoices" [class.opacity-50]="!inv.selected">
+                    <td class="p-2.5"><input type="checkbox" [(ngModel)]="inv.selected" /></td>
+                    <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ inv.cliente_final }}</td>
+                    <td class="p-2.5">{{ inv.concepto }}</td>
+                    <td class="p-2.5">{{ inv.fecha_vencimiento }}</td>
+                    <td class="p-2.5 text-right font-bold">${{ inv.subtotal | number:'1.2-2' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB: PLANILLA -->
+          <div *ngIf="excelActiveModuleTab === 'planilla'">
+            <div *ngIf="excelAnalysis.employees.length === 0" class="py-8 text-center text-xs text-gray-400">
+              No se detectaron colaboradores reales en la hoja de planilla.
+            </div>
+            <div *ngIf="excelAnalysis.employees.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                  <tr>
+                    <th class="p-2.5">Sel</th>
+                    <th class="p-2.5">Nombre</th>
+                    <th class="p-2.5">Cargo</th>
+                    <th class="p-2.5 text-right">Salario Base</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                  <tr *ngFor="let emp of excelAnalysis.employees" [class.opacity-50]="!emp.selected">
+                    <td class="p-2.5"><input type="checkbox" [(ngModel)]="emp.selected" /></td>
+                    <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ emp.nombre }} {{ emp.apellido }}</td>
+                    <td class="p-2.5">{{ emp.cargo }}</td>
+                    <td class="p-2.5 text-right font-bold">${{ emp.salario_base | number:'1.2-2' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB: IMPUESTOS -->
+          <div *ngIf="excelActiveModuleTab === 'impuestos'">
+            <div *ngIf="excelAnalysis.taxes.length === 0" class="py-8 text-center text-xs text-gray-400">
+              No se detectaron parámetros de impuestos editables.
+            </div>
+            <div *ngIf="excelAnalysis.taxes.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                  <tr>
+                    <th class="p-2.5">Sel</th>
+                    <th class="p-2.5">Concepto</th>
+                    <th class="p-2.5">IVA / ITBMS %</th>
+                    <th class="p-2.5">Retención %</th>
+                    <th class="p-2.5 text-right">Monto ref.</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                  <tr *ngFor="let tax of excelAnalysis.taxes" [class.opacity-50]="!tax.selected">
+                    <td class="p-2.5"><input type="checkbox" [(ngModel)]="tax.selected" /></td>
+                    <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ tax.label }}</td>
+                    <td class="p-2.5">{{ tax.iva_porcentaje }}%</td>
+                    <td class="p-2.5">{{ tax.retencion_porcentaje }}%</td>
+                    <td class="p-2.5 text-right font-bold">${{ tax.amount | number:'1.2-2' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
 
-      <div *ngIf="excelAnalysis && !isAnalyzingExcel" class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/60 dark:bg-slate-800/40">
-        <button type="button" (click)="closeExcelModal()" [disabled]="isApplyingExcel"
-          class="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 dark:text-slate-300 hover:bg-gray-200/60 dark:hover:bg-slate-700">
-          Cancelar
-        </button>
-        <button type="button" (click)="confirmExcelImport()" [disabled]="selectedExcelEntries.length === 0 || isApplyingExcel"
-          class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 flex items-center gap-2">
-          <span *ngIf="isApplyingExcel" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-          <span>{{ isApplyingExcel ? 'Registrando...' : 'Confirmar y Registrar (' + selectedExcelEntries.length + ')' }}</span>
-        </button>
+      <div *ngIf="excelAnalysis && !isAnalyzingExcel" class="flex items-center justify-between gap-3 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/60 dark:bg-slate-800/40">
+        <span class="text-xs font-semibold text-gray-500 dark:text-slate-400">
+          {{ isApplyingExcel ? excelApplyProgress : ('Total seleccionado en el sistema: ' + totalExcelSelectedCount + ' registro(s)') }}
+        </span>
+        <div class="flex items-center gap-3">
+          <button type="button" (click)="closeExcelModal()" [disabled]="isApplyingExcel"
+            class="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 dark:text-slate-300 hover:bg-gray-200/60 dark:hover:bg-slate-700">
+            Cancelar
+          </button>
+          <button type="button" (click)="confirmExcelImport()" [disabled]="totalExcelSelectedCount === 0 || isApplyingExcel"
+            class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 flex items-center gap-2">
+            <span *ngIf="isApplyingExcel" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+            <span>{{ isApplyingExcel ? 'Aplicando...' : 'Aplicar al Sistema (' + totalExcelSelectedCount + ')' }}</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>

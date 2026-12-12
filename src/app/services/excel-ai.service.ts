@@ -1,35 +1,132 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { Observable, of } from 'rxjs';
+import { catchError, map, timeout } from 'rxjs/operators';
 import * as XLSX from 'xlsx';
 import { environment } from 'src/environments/environments';
 import { AccountType, AiCategoryOption } from './ai-receipt.service';
 
-export type ExcelProposedAction = 'register' | 'skip_duplicate' | 'review';
+export type ExcelModuleType =
+  | 'movimientos'
+  | 'categorias'
+  | 'cxc'
+  | 'planilla'
+  | 'impuestos'
+  | 'resumen';
 
-export interface ExcelProposedEntry {
-  id: string;
-  selected: boolean;
-  description: string;
-  amount: number;
-  accountType: AccountType;
-  matchedCategoryId: string | null;
-  suggestedCategoryName: string;
-  action: ExcelProposedAction;
-  reason: string;
-  sourceFile?: string;
-}
-
-export interface ExcelAnalysisResult {
-  summary: string;
-  source: 'ai-backend' | 'local-analyzer';
-  entries: ExcelProposedEntry[];
+export interface ParsedExcelSheet {
+  workbookName: string;
+  sheetName: string;
+  headerRowIndex: number;
+  headers: string[];
+  rows: Record<string, any>[];
+  totalRawRows: number;
 }
 
 export interface ParsedExcelWorkbook {
   fileName: string;
-  sheets: { name: string; rows: Record<string, any>[] }[];
+  fileSize: number;
+  sheets: ParsedExcelSheet[];
 }
+
+export interface SheetDetectionSummary {
+  workbookName: string;
+  sheetName: string;
+  module: ExcelModuleType;
+  rowCount: number;
+  note: string;
+}
+
+export interface ExcelMovementProposal {
+  id: string;
+  selected: boolean;
+  workbookName: string;
+  sheetName: string;
+  rowNumber: number;
+  date: string;
+  description: string;
+  counterparty?: string;
+  reference?: string;
+  amount: number;
+  tipo: AccountType;
+  categoryId: number | string | null;
+  suggestedCategoryName: string;
+  confidence: number;
+  reason: string;
+  status: 'ready' | 'review' | 'excluded';
+}
+
+export interface ExcelCategoryProposal {
+  id: string;
+  selected: boolean;
+  workbookName: string;
+  sheetName: string;
+  code?: string;
+  name: string;
+  tipo: AccountType;
+  alreadyExists: boolean;
+  reason: string;
+}
+
+export interface ExcelInvoiceProposal {
+  id: string;
+  selected: boolean;
+  workbookName: string;
+  sheetName: string;
+  cliente_final: string;
+  concepto: string;
+  fecha_emision: string;
+  fecha_vencimiento: string;
+  subtotal: number;
+  iva_porcentaje: number;
+  reason: string;
+}
+
+export interface ExcelEmployeeProposal {
+  id: string;
+  selected: boolean;
+  workbookName: string;
+  sheetName: string;
+  nombre: string;
+  apellido: string;
+  cargo: string;
+  salario_base: number;
+  fecha_ingreso: string;
+  reason: string;
+}
+
+export interface ExcelTaxProposal {
+  id: string;
+  selected: boolean;
+  workbookName: string;
+  sheetName: string;
+  label: string;
+  iva_porcentaje: number;
+  retencion_porcentaje: number;
+  amount: number;
+  reason: string;
+}
+
+export interface ExcelAnalysisResult {
+  summary: string;
+  source: 'ai-backend' | 'smart-local';
+  warnings: string[];
+  sheetDetections: SheetDetectionSummary[];
+  movements: ExcelMovementProposal[];
+  categories: ExcelCategoryProposal[];
+  invoices: ExcelInvoiceProposal[];
+  employees: ExcelEmployeeProposal[];
+  taxes: ExcelTaxProposal[];
+}
+
+const HEADER_KEYWORDS = [
+  'fecha', 'date', 'mes', 'descripcion', 'concepto', 'detalle', 'glosa',
+  'monto', 'importe', 'total', 'valor', 'debito', 'credito', 'entrada', 'salida', 'neto',
+  'categoria', 'cuenta', 'codigo', 'tipo', 'grupo', 'naturaleza', 'estado financiero',
+  'tercero', 'contraparte', 'beneficiario', 'cliente', 'proveedor', 'referencia', 'banco',
+  'factura', 'vencimiento', 'saldo', 'empleado', 'colaborador', 'salario', 'cargo',
+  'impuesto', 'itbms', 'iva', 'retencion', 'clasificacion'
+];
 
 @Injectable({
   providedIn: 'root'
@@ -39,285 +136,880 @@ export class ExcelAiService {
 
   constructor(private http: HttpClient) {}
 
-  async parseWorkbook(file: File): Promise<ParsedExcelWorkbook> {
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-    const sheets = workbook.SheetNames.map((name) => {
-      const sheet = workbook.Sheets[name];
-      const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: '' });
-      return { name, rows };
-    }).filter((s) => s.rows.length > 0);
+  async parseFiles(files: File[]): Promise<ParsedExcelWorkbook[]> {
+    const workbooks: ParsedExcelWorkbook[] = [];
 
-    return { fileName: file.name, sheets };
-  }
+    for (const file of files) {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+      const sheets: ParsedExcelSheet[] = [];
 
-  async analyzeSheet(
-    rows: Record<string, any>[],
-    sheetName: string,
-    clientId: string,
-    categories: AiCategoryOption[],
-    existingMovements: any[],
-    clientName?: string
-  ): Promise<ExcelAnalysisResult> {
-    const usableCategories = (categories || []).filter((c) => c && c.tipo !== 'Grupo');
-    const limitedRows = rows.slice(0, 120);
+      for (const sheetName of wb.SheetNames) {
+        const sheet = wb.Sheets[sheetName];
+        if (!sheet) continue;
 
-    // 1. Try backend AI endpoint if available
-    try {
-      const resp = await firstValueFrom(
-        this.http.post<any>(`${this.url}ai/analyze-excel`, {
-          idcliente: clientId,
-          clientName,
-          sheetName,
-          rows: limitedRows,
-          categories: usableCategories,
-          existingCount: existingMovements?.length ?? 0
-        })
-      );
+        const matrix = XLSX.utils.sheet_to_json<any[]>(sheet, {
+          header: 1,
+          defval: '',
+          blankrows: false
+        });
 
-      if (resp?.ok && Array.isArray(resp?.data?.entries)) {
-        return {
-          summary: resp.data.summary || `Análisis IA completado para la hoja "${sheetName}".`,
-          source: 'ai-backend',
-          entries: this.normalizeAiEntries(resp.data.entries, usableCategories, existingMovements)
-        };
+        const cleanMatrix = this.trimTrailingEmptyRows(matrix);
+        if (cleanMatrix.length < 2) continue;
+
+        const headerIdx = this.detectHeaderRowIndex(cleanMatrix);
+        if (headerIdx === -1) continue;
+
+        const rawHeaders = cleanMatrix[headerIdx] || [];
+        const headers = rawHeaders.map((h, i) => {
+          const text = this.cellToString(h);
+          return text || `Columna_${i + 1}`;
+        });
+
+        const rows: Record<string, any>[] = [];
+        for (let r = headerIdx + 1; r < cleanMatrix.length; r++) {
+          const rowArr = cleanMatrix[r];
+          if (!rowArr || this.isRowEmpty(rowArr)) continue;
+
+          const obj: Record<string, any> = {};
+          let hasData = false;
+          for (let c = 0; c < headers.length; c++) {
+            const val = this.normalizeCellValue(rowArr[c]);
+            obj[headers[c]] = val;
+            if (val !== '' && val !== null && val !== undefined) {
+              hasData = true;
+            }
+          }
+          if (hasData) {
+            rows.push(obj);
+          }
+        }
+
+        if (rows.length > 0) {
+          sheets.push({
+            workbookName: file.name,
+            sheetName,
+            headerRowIndex: headerIdx + 1,
+            headers,
+            rows,
+            totalRawRows: rows.length
+          });
+        }
       }
-    } catch {
-      // Fallback to local accounting analyzer
+
+      workbooks.push({
+        fileName: file.name,
+        fileSize: file.size,
+        sheets
+      });
     }
 
-    // 2. Deterministic accounting analyzer using client's real categories & movements
-    return this.analyzeLocally(limitedRows, sheetName, usableCategories, existingMovements);
+    return workbooks;
   }
 
-  private normalizeAiEntries(
-    rawEntries: any[],
-    categories: AiCategoryOption[],
-    existingMovements: any[]
-  ): ExcelProposedEntry[] {
-    const validTypes: AccountType[] = ['Ingreso', 'Gasto', 'Costo', 'Activo', 'Pasivo', 'Patrimonio'];
-    return rawEntries
-      .map((item, idx) => {
-        const description = String(item.description || item.title || item.descripcion || `Movimiento ${idx + 1}`).trim();
-        const amount = Math.abs(this.parseAmount(item.amount ?? item.monto ?? 0));
-        const accountType: AccountType = validTypes.includes(item.accountType)
-          ? item.accountType
-          : this.normalizeAccountType(item.tipo || item.type || '');
-        const suggestedCategoryName = String(
-          item.suggestedCategoryName || item.category || this.defaultCategoryName(accountType)
-        ).trim();
+  analyzeWorkbooks(
+    workbooks: ParsedExcelWorkbook[],
+    existingCategories: AiCategoryOption[],
+    clientContext: { idcliente: string; nombre: string }
+  ): Observable<ExcelAnalysisResult> {
+    const localResult = this.analyzeLocally(workbooks, existingCategories);
 
-        const matched = this.findMatchingCategory(
-          item.matchedCategoryId ? String(item.matchedCategoryId) : null,
-          suggestedCategoryName,
-          accountType,
-          categories
-        );
+    const payload = {
+      idcliente: clientContext.idcliente,
+      clienteNombre: clientContext.nombre,
+      categorias: existingCategories,
+      archivos: workbooks.map(wb => ({
+        fileName: wb.fileName,
+        sheets: wb.sheets.map(s => ({
+          sheetName: s.sheetName,
+          headers: s.headers,
+          totalRows: s.totalRawRows,
+          rows: s.rows.slice(0, 120)
+        }))
+      }))
+    };
 
-        const isDuplicate = this.isDuplicate(description, amount, existingMovements);
-        const action: ExcelProposedAction = isDuplicate
-          ? 'skip_duplicate'
-          : amount <= 0
-            ? 'review'
-            : 'register';
-
-        return {
-          id: `xl_${Date.now()}_${idx}`,
-          selected: action === 'register',
-          description,
-          amount,
-          accountType: matched ? (matched.tipo as AccountType) : accountType,
-          matchedCategoryId: matched ? String(matched.id) : null,
-          suggestedCategoryName: matched ? matched.nombre : suggestedCategoryName,
-          action,
-          reason: isDuplicate
-            ? 'Posible duplicado detectado en los movimientos actuales'
-            : item.reasoning || item.reason || 'Clasificado con base en el catálogo contable del cliente'
-        };
-      })
-      .filter((e) => e.description.length > 0);
+    return this.http.post<any>(`${this.url}ai/analyze-excel`, payload).pipe(
+      timeout(8000),
+      map((resp) => {
+        if (resp?.ok && resp?.data && Array.isArray(resp.data.movements)) {
+          return {
+            summary: resp.data.summary || localResult.summary,
+            source: 'ai-backend' as const,
+            warnings: resp.data.warnings || localResult.warnings,
+            sheetDetections: localResult.sheetDetections,
+            movements: resp.data.movements,
+            categories: resp.data.categories || localResult.categories,
+            invoices: resp.data.invoices || localResult.invoices,
+            employees: resp.data.employees || localResult.employees,
+            taxes: resp.data.taxes || localResult.taxes
+          };
+        }
+        return localResult;
+      }),
+      catchError(() => of(localResult))
+    );
   }
+
+  // ==================== PARSING HELPERS ====================
+
+  private trimTrailingEmptyRows(matrix: any[][]): any[][] {
+    let lastNonEmpty = -1;
+    const maxScan = Math.min(matrix.length, 25000);
+    for (let i = 0; i < maxScan; i++) {
+      if (!this.isRowEmpty(matrix[i])) {
+        lastNonEmpty = i;
+      }
+    }
+    if (lastNonEmpty === -1) return [];
+    return matrix.slice(0, lastNonEmpty + 1);
+  }
+
+  private isRowEmpty(row: any[]): boolean {
+    if (!row || row.length === 0) return true;
+    return row.every(cell => cell === null || cell === undefined || String(cell).trim() === '');
+  }
+
+  private detectHeaderRowIndex(matrix: any[][]): number {
+    const limit = Math.min(matrix.length - 1, 30);
+    let bestIdx = -1;
+    let bestScore = -1;
+
+    for (let i = 0; i < limit; i++) {
+      const row = matrix[i] || [];
+      const nonEmpty = row.map(c => this.cellToString(c)).filter(Boolean);
+      if (nonEmpty.length < 2) continue;
+
+      let score = 0;
+      let keywordHits = 0;
+
+      for (const cell of nonEmpty) {
+        const norm = this.normalizeText(cell);
+        if (cell.length > 75) {
+          score -= 3; // Likely a note/instruction paragraph
+          continue;
+        }
+        if (norm.includes('ejemplo')) {
+          score -= 5;
+        }
+        if (HEADER_KEYWORDS.some(k => norm.includes(k))) {
+          keywordHits++;
+          score += 4;
+        } else if (isNaN(Number(cell.replace(/[,$.\-\s]/g, '')))) {
+          score += 1;
+        }
+      }
+
+      // Must look like a header (at least 1 keyword hit or >= 3 text columns)
+      if (keywordHits === 0 && nonEmpty.length < 3) continue;
+
+      // Prefer rows that have a non-empty data row right below
+      const nextRow = matrix[i + 1];
+      if (nextRow && !this.isRowEmpty(nextRow)) {
+        score += 2;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+
+    return bestScore > 2 ? bestIdx : -1;
+  }
+
+  private cellToString(val: any): string {
+    if (val === null || val === undefined) return '';
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return val.toISOString().split('T')[0];
+    }
+    return String(val).trim();
+  }
+
+  private normalizeCellValue(val: any): any {
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return val.toISOString().split('T')[0];
+    }
+    if (typeof val === 'string') {
+      return val.trim();
+    }
+    return val;
+  }
+
+  // ==================== MULTI-MODULE ANALYZER ====================
 
   private analyzeLocally(
-    rows: Record<string, any>[],
-    sheetName: string,
-    categories: AiCategoryOption[],
-    existingMovements: any[]
+    workbooks: ParsedExcelWorkbook[],
+    existingCategories: AiCategoryOption[]
   ): ExcelAnalysisResult {
-    const entries: ExcelProposedEntry[] = [];
+    const warnings: string[] = [];
+    const sheetDetections: SheetDetectionSummary[] = [];
+    const categories: ExcelCategoryProposal[] = [];
+    const movements: ExcelMovementProposal[] = [];
+    const invoices: ExcelInvoiceProposal[] = [];
+    const employees: ExcelEmployeeProposal[] = [];
+    const taxes: ExcelTaxProposal[] = [];
 
-    rows.forEach((row, idx) => {
-      const normalized: Record<string, any> = {};
-      for (const [k, v] of Object.entries(row)) {
-        normalized[k.trim().toLowerCase()] = v;
-      }
-
-      const rawDesc = String(
-        this.pickFirst(normalized, [
-          'descripcion', 'descripción', 'concepto', 'detalle', 'cuenta', 'nombre', 'titulo', 'título', 'movimiento', 'referencia'
-        ]) || ''
-      ).trim();
-
-      const rawDebe = this.parseAmount(this.pickFirst(normalized, ['debe', 'cargo', 'egreso', 'gasto', 'salida']));
-      const rawHaber = this.parseAmount(this.pickFirst(normalized, ['haber', 'abono', 'ingreso', 'entrada']));
-      const rawMonto = this.parseAmount(
-        this.pickFirst(normalized, ['monto', 'importe', 'total', 'valor', 'cantidad', 'saldo', 'precio'])
-      );
-
-      let amount = Math.abs(rawMonto);
-      let inferredType: AccountType | null = null;
-
-      if (amount === 0 && (rawDebe !== 0 || rawHaber !== 0)) {
-        if (rawHaber > 0) {
-          amount = Math.abs(rawHaber);
-          inferredType = 'Ingreso';
-        } else {
-          amount = Math.abs(rawDebe);
-          inferredType = 'Gasto';
-        }
-      } else if (rawMonto < 0) {
-        inferredType = 'Gasto';
-      }
-
-      const rawType = String(this.pickFirst(normalized, ['tipo', 'naturaleza', 'clase']) || '');
-      const rawCat = String(this.pickFirst(normalized, ['categoria', 'categoría', 'rubro', 'grupo', 'cuenta_contable']) || '').trim();
-
-      if (!rawDesc && amount === 0) return;
-
-      const description = rawDesc || `Asiento fila ${idx + 2}`;
-      const accountType: AccountType = rawType
-        ? this.normalizeAccountType(rawType)
-        : inferredType ?? this.inferTypeFromText(`${description} ${rawCat}`);
-
-      const matched = this.findMatchingCategory(null, rawCat || description, accountType, categories);
-      const finalType = matched ? (matched.tipo as AccountType) : accountType;
-      const suggestedCategoryName = matched ? matched.nombre : rawCat || this.defaultCategoryName(finalType);
-
-      const duplicate = this.isDuplicate(description, amount, existingMovements);
-      const action: ExcelProposedAction = duplicate
-        ? 'skip_duplicate'
-        : amount <= 0
-          ? 'review'
-          : 'register';
-
-      entries.push({
-        id: `xl_${Date.now()}_${idx}`,
-        selected: action === 'register',
-        description,
-        amount,
-        accountType: finalType,
-        matchedCategoryId: matched ? String(matched.id) : null,
-        suggestedCategoryName,
-        action,
-        reason: duplicate
-          ? 'Ya existe un movimiento similar en contabilidad'
-          : amount <= 0
-            ? 'Monto en 0: revisar antes de registrar'
-            : matched
-              ? `Coincide con categoría "${matched.nombre}" (${matched.tipo})`
-              : `Sugerencia: crear "${suggestedCategoryName}" (${finalType})`
-      });
+    const existingCatByNorm = new Map<string, AiCategoryOption>();
+    existingCategories.forEach(c => {
+      existingCatByNorm.set(this.normalizeText(c.nombre), c);
     });
 
-    const toRegister = entries.filter((e) => e.action === 'register').length;
-    const duplicates = entries.filter((e) => e.action === 'skip_duplicate').length;
+    const proposedCatSet = new Set<string>();
+
+    for (const wb of workbooks) {
+      if (wb.sheets.length === 0) {
+        warnings.push(`"${wb.fileName}" no tiene tablas detectables.`);
+        continue;
+      }
+
+      const hasMonthlyBankSheet = wb.sheets.some(s => {
+        const sn = this.normalizeText(s.sheetName);
+        return sn.includes('banca') || sn.includes('movimientos bancarios') || sn === 'mov. 2026';
+      });
+
+      // Pass 1: Extract categories first so movements can match against them
+      for (const sheet of wb.sheets) {
+        const module = this.detectSheetModule(sheet);
+        if (module === 'categorias') {
+          const extracted = this.extractCategories(sheet, existingCatByNorm, proposedCatSet);
+          categories.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'categorias',
+            rowCount: extracted.length,
+            note: `${extracted.length} categorías detectadas (${extracted.filter(c => !c.alreadyExists).length} nuevas)`
+          });
+        }
+      }
+
+      // Pass 2: Extract other modules
+      for (const sheet of wb.sheets) {
+        const module = this.detectSheetModule(sheet);
+        if (module === 'categorias') continue;
+
+        if (module === 'movimientos') {
+          const isDerivedJournal =
+            hasMonthlyBankSheet &&
+            this.normalizeText(sheet.sheetName).includes('movimientos_contables');
+          const extracted = this.extractMovements(
+            sheet,
+            existingCategories,
+            categories,
+            isDerivedJournal
+          );
+          movements.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'movimientos',
+            rowCount: extracted.length,
+            note: isDerivedJournal
+              ? `${extracted.length} asientos contables derivados (desmarcados para no duplicar banca mensual)`
+              : `${extracted.length} movimientos detectados`
+          });
+        } else if (module === 'cxc') {
+          const extracted = this.extractInvoices(sheet);
+          invoices.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'cxc',
+            rowCount: extracted.length,
+            note: extracted.length > 0
+              ? `${extracted.length} facturas / cuentas por cobrar`
+              : 'Sin registros reales (solo filas de ejemplo o vacías)'
+          });
+        } else if (module === 'planilla') {
+          const extracted = this.extractEmployees(sheet);
+          employees.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'planilla',
+            rowCount: extracted.length,
+            note: extracted.length > 0
+              ? `${extracted.length} registros de planilla / nómina`
+              : 'Sin registros reales (solo filas de ejemplo o vacías)'
+          });
+        } else if (module === 'impuestos') {
+          const extracted = this.extractTaxes(sheet);
+          taxes.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'impuestos',
+            rowCount: extracted.length,
+            note: extracted.length > 0
+              ? `${extracted.length} parámetros o registros fiscales`
+              : 'Hoja informativa / sin tasas editables'
+          });
+        } else {
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'resumen',
+            rowCount: sheet.totalRawRows,
+            note: 'Hoja de resumen, reporte o control (se calcula automáticamente en NOX)'
+          });
+        }
+      }
+    }
+
+    const activeMovs = movements.filter(m => m.selected).length;
+    const newCats = categories.filter(c => !c.alreadyExists && c.selected).length;
+    const parts: string[] = [];
+    if (newCats > 0 || categories.length > 0) parts.push(`${categories.length} categorías (${newCats} nuevas)`);
+    if (movements.length > 0) parts.push(`${movements.length} movimientos (${activeMovs} listos)`);
+    if (invoices.length > 0) parts.push(`${invoices.length} CxC`);
+    if (employees.length > 0) parts.push(`${employees.length} nómina`);
+    if (taxes.length > 0) parts.push(`${taxes.length} impuestos`);
+
+    const summary = parts.length > 0
+      ? `IA detectó ${workbooks.length} archivo(s): ${parts.join(' · ')}.`
+      : `Se leyeron ${workbooks.length} archivo(s), pero no se encontraron registros importables nuevos.`;
 
     return {
-      summary:
-        `Se analizaron ${rows.length} filas de "${sheetName}". ` +
-        `Se proponen ${toRegister} asiento(s) para registrar` +
-        (duplicates > 0 ? ` y se detectaron ${duplicates} posible(s) duplicado(s).` : '.'),
-      source: 'local-analyzer',
-      entries
+      summary,
+      source: 'smart-local',
+      warnings,
+      sheetDetections,
+      movements,
+      categories,
+      invoices,
+      employees,
+      taxes
     };
   }
 
-  private findMatchingCategory(
-    matchedId: string | null,
-    hint: string,
-    accountType: AccountType,
-    categories: AiCategoryOption[]
-  ): AiCategoryOption | undefined {
-    if (matchedId) {
-      const byId = categories.find((c) => String(c.id) === matchedId);
-      if (byId) return byId;
+  private detectSheetModule(sheet: ParsedExcelSheet): ExcelModuleType {
+    const name = this.normalizeText(sheet.sheetName);
+    const hdrs = sheet.headers.map(h => this.normalizeText(h));
+    const hasHdr = (kw: string) => hdrs.some(h => h.includes(kw));
+
+    // Explicit summary / report / control sheets
+    if (
+      name.includes('control') ||
+      name.includes('regla') ||
+      name.includes('estado_resultados') ||
+      name.includes('estado de resultados') ||
+      name.includes('balance_general') ||
+      name.includes('balance general') ||
+      name.includes('flujo_caja') ||
+      name.includes('conciliacion') ||
+      name.includes('resumen') ||
+      name.includes('guia') ||
+      name.includes('instruccion')
+    ) {
+      return 'resumen';
     }
 
-    const cleanHint = hint.trim().toLowerCase();
-    if (!cleanHint) return undefined;
+    // Catalog / Categories
+    if (
+      name.includes('catalogo') ||
+      name.includes('categoria') ||
+      (hasHdr('codigo') && hasHdr('cuenta') && (hasHdr('naturaleza') || hasHdr('estado financiero'))) ||
+      (hasHdr('categoria') && hasHdr('grupo') && hasHdr('signo') && !hasHdr('fecha'))
+    ) {
+      return 'categorias';
+    }
 
-    const exact = categories.find(
-      (c) => String(c.nombre || '').trim().toLowerCase() === cleanHint
-    );
-    if (exact) return exact;
+    // CxC / Invoices
+    if (
+      name.includes('cxc') ||
+      name.includes('cobrar') ||
+      name.includes('factur') ||
+      (hasHdr('cliente') && (hasHdr('factura') || hasHdr('vencimiento')))
+    ) {
+      return 'cxc';
+    }
 
-    return categories.find((c) => {
-      const catName = String(c.nombre || '').trim().toLowerCase();
-      return (
-        catName.length > 2 &&
-        (cleanHint.includes(catName) || catName.includes(cleanHint)) &&
-        (!accountType || c.tipo === accountType)
-      );
-    });
+    // Payroll
+    if (
+      name.includes('planilla') ||
+      name.includes('nomina') ||
+      ((hasHdr('empleado') || hasHdr('colaborador')) && hasHdr('salario'))
+    ) {
+      return 'planilla';
+    }
+
+    // Taxes
+    if (
+      name.includes('impuesto') ||
+      name.includes('itbms') ||
+      name.includes('fiscal')
+    ) {
+      return 'impuestos';
+    }
+
+    // Bank / Accounting Movements
+    if (
+      name.includes('banca') ||
+      name.includes('movimiento') ||
+      name.includes('mov.') ||
+      name.includes('diario') ||
+      ((hasHdr('fecha') || hasHdr('mes')) &&
+        (hasHdr('debito') || hasHdr('credito') || hasHdr('entrada') || hasHdr('salida') || hasHdr('monto') || hasHdr('neto')))
+    ) {
+      return 'movimientos';
+    }
+
+    return 'resumen';
   }
 
-  private pickFirst(obj: Record<string, any>, keys: string[]): any {
-    for (const k of keys) {
-      if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') {
-        return obj[k];
+  // ==================== MODULE EXTRACTORS ====================
+
+  private extractCategories(
+    sheet: ParsedExcelSheet,
+    existingByNorm: Map<string, AiCategoryOption>,
+    proposedSet: Set<string>
+  ): ExcelCategoryProposal[] {
+    const out: ExcelCategoryProposal[] = [];
+
+    sheet.rows.forEach((row, idx) => {
+      if (this.isExampleOrTotalRow(row)) return;
+
+      const code = this.pickField(row, ['codigo', 'cod', 'code']);
+      const name = this.pickField(row, ['cuenta', 'categoria', 'nombre', 'rubro']);
+      if (!name) return;
+
+      const levelType = this.normalizeText(this.pickField(row, ['tipo']));
+      if (levelType && !['detalle', ''].includes(levelType)) {
+        // Skip TITULO / GRUPO / SUBGRUPO summary accounts
+        return;
+      }
+
+      if (code === '9999' || this.normalizeText(name).includes('por clasificar')) {
+        return;
+      }
+
+      const normName = this.normalizeText(name);
+      if (proposedSet.has(normName)) return;
+      proposedSet.add(normName);
+
+      const groupHint = [
+        this.pickField(row, ['grupo']),
+        this.pickField(row, ['estado financiero']),
+        this.pickField(row, ['naturaleza']),
+        this.pickField(row, ['signo'])
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      const tipo = this.mapGroupToAccountType(groupHint, name);
+      const exists = existingByNorm.has(normName);
+
+      out.push({
+        id: `cat-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
+        selected: !exists,
+        workbookName: sheet.workbookName,
+        sheetName: sheet.sheetName,
+        code: code || undefined,
+        name,
+        tipo,
+        alreadyExists: exists,
+        reason: exists
+          ? 'Ya existe en el catálogo del cliente'
+          : `Detectada en ${sheet.sheetName} (${groupHint || tipo})`
+      });
+    });
+
+    return out;
+  }
+
+  private extractMovements(
+    sheet: ParsedExcelSheet,
+    existingCategories: AiCategoryOption[],
+    proposedCategories: ExcelCategoryProposal[],
+    isDerivedJournal: boolean
+  ): ExcelMovementProposal[] {
+    const out: ExcelMovementProposal[] = [];
+
+    sheet.rows.forEach((row, idx) => {
+      if (this.isExampleOrTotalRow(row)) return;
+
+      const dateRaw = this.pickField(row, ['fecha', 'date']);
+      const date = this.formatDate(dateRaw);
+
+      const descMain = this.pickField(row, [
+        'descripcion bancaria original',
+        'descripcion bancaria',
+        'descripcion',
+        'concepto',
+        'detalle',
+        'glosa'
+      ]);
+      const counterparty = this.pickField(row, ['contraparte', 'beneficiario', 'tercero', 'proveedor', 'cliente']);
+      const reference = this.pickField(row, ['referencia', 'ref']);
+
+      const entrada = this.parseAmount(this.pickField(row, ['entrada', 'credito', 'abono', 'ingreso']));
+      const salida = this.parseAmount(this.pickField(row, ['salida', 'debito', 'cargo', 'egreso']));
+      const neto = this.parseAmount(this.pickField(row, ['monto neto', 'neto', 'monto', 'importe', 'valor']));
+
+      let amount = 0;
+      let direction: 'in' | 'out' = 'out';
+      if (entrada > 0 && salida === 0) {
+        amount = entrada;
+        direction = 'in';
+      } else if (salida > 0 && entrada === 0) {
+        amount = salida;
+        direction = 'out';
+      } else if (neto !== 0) {
+        amount = Math.abs(neto);
+        direction = neto >= 0 ? 'in' : 'out';
+      }
+
+      if (!amount || amount <= 0) return;
+
+      const catFromSheet = this.pickField(row, ['categoria', 'nombre de la cuenta', 'cuenta contable']);
+      const groupFromSheet = this.pickField(row, ['grupo', 'clasificacion flujo', 'ingreso/egreso', 'tipo']);
+      const codeFromSheet = this.pickField(row, ['cuenta contable', 'codigo']);
+      const statusFromSheet = this.normalizeText(this.pickField(row, ['estado clasificacion', 'base de la clasificacion']));
+
+      const normGroup = this.normalizeText(groupFromSheet);
+      const normCat = this.normalizeText(catFromSheet);
+      const isExcluded =
+        normGroup.includes('excluido') ||
+        normCat.includes('transferencia entre cuentas propias') ||
+        normCat.includes('reversion') ||
+        normGroup.includes('transferencia');
+
+      const needsReview =
+        codeFromSheet === '9999' ||
+        statusFromSheet.includes('pendiente') ||
+        normCat.includes('por clasificar') ||
+        normCat.includes('por identificar') ||
+        !catFromSheet;
+
+      const fullDesc = [descMain, counterparty && counterparty !== descMain ? `(${counterparty})` : '']
+        .filter(Boolean)
+        .join(' ') || counterparty || catFromSheet || `Movimiento ${idx + 1}`;
+
+      const tipo = this.resolveMovementType(groupFromSheet, catFromSheet, fullDesc, direction);
+      const matchedExisting = this.findMatchingCategory(
+        catFromSheet || fullDesc,
+        tipo,
+        existingCategories
+      );
+
+      let suggestedCatName = matchedExisting?.nombre || catFromSheet || '';
+      if (!suggestedCatName || this.normalizeText(suggestedCatName).includes('por clasificar')) {
+        suggestedCatName = this.inferFallbackCategoryName(fullDesc, tipo, existingCategories, proposedCategories);
+      }
+
+      const status: 'ready' | 'review' | 'excluded' = isExcluded
+        ? 'excluded'
+        : needsReview
+          ? 'review'
+          : 'ready';
+
+      const reasonParts: string[] = [];
+      if (isExcluded) reasonParts.push('Movimiento excluido / transferencia interna');
+      else if (needsReview) reasonParts.push('Pendiente de clasificación en Excel; IA sugiere categoría');
+      else reasonParts.push(`Clasificado desde ${sheet.sheetName}`);
+      if (isDerivedJournal) reasonParts.push('Asiento derivado');
+
+      out.push({
+        id: `mov-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
+        selected: !isExcluded && !isDerivedJournal,
+        workbookName: sheet.workbookName,
+        sheetName: sheet.sheetName,
+        rowNumber: idx + sheet.headerRowIndex + 1,
+        date,
+        description: fullDesc.slice(0, 180),
+        counterparty: counterparty || undefined,
+        reference: reference || undefined,
+        amount: Math.round(amount * 100) / 100,
+        tipo,
+        categoryId: matchedExisting ? matchedExisting.id : null,
+        suggestedCategoryName: suggestedCatName,
+        confidence: isExcluded ? 0.95 : needsReview ? 0.62 : 0.92,
+        reason: reasonParts.join(' · '),
+        status
+      });
+    });
+
+    return out;
+  }
+
+  private extractInvoices(sheet: ParsedExcelSheet): ExcelInvoiceProposal[] {
+    const out: ExcelInvoiceProposal[] = [];
+
+    sheet.rows.forEach((row, idx) => {
+      if (this.isExampleOrTotalRow(row)) return;
+
+      const cliente = this.pickField(row, ['cliente', 'razon social', 'deudor', 'nombre']);
+      const monto = this.parseAmount(this.pickField(row, ['saldo', 'total', 'monto', 'subtotal', 'importe']));
+      if (!cliente || monto <= 0) return;
+
+      const concepto = this.pickField(row, ['concepto', 'descripcion', 'factura', 'detalle']) || `Factura ${cliente}`;
+      const emision = this.formatDate(this.pickField(row, ['fecha emision', 'fecha', 'emision']));
+      const vencimiento = this.formatDate(this.pickField(row, ['fecha vencimiento', 'vencimiento'])) || emision;
+      const iva = this.parseAmount(this.pickField(row, ['iva', 'itbms', 'impuesto %'])) || 0;
+
+      out.push({
+        id: `cxc-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
+        selected: true,
+        workbookName: sheet.workbookName,
+        sheetName: sheet.sheetName,
+        cliente_final: cliente,
+        concepto,
+        fecha_emision: emision,
+        fecha_vencimiento: vencimiento,
+        subtotal: Math.round(monto * 100) / 100,
+        iva_porcentaje: iva > 0 && iva <= 30 ? iva : 0,
+        reason: `Cuenta por cobrar detectada en ${sheet.sheetName}`
+      });
+    });
+
+    return out;
+  }
+
+  private extractEmployees(sheet: ParsedExcelSheet): ExcelEmployeeProposal[] {
+    const out: ExcelEmployeeProposal[] = [];
+
+    sheet.rows.forEach((row, idx) => {
+      if (this.isExampleOrTotalRow(row)) return;
+
+      const fullName = this.pickField(row, ['empleado', 'colaborador', 'nombre completo', 'nombre']);
+      const apellido = this.pickField(row, ['apellido', 'apellidos']);
+      const salario = this.parseAmount(this.pickField(row, ['salario', 'sueldo', 'salario base', 'bruto']));
+      if (!fullName || salario <= 0) return;
+
+      let nombre = fullName;
+      let last = apellido;
+      if (!last && fullName.includes(' ')) {
+        const parts = fullName.trim().split(/\s+/);
+        nombre = parts[0];
+        last = parts.slice(1).join(' ');
+      }
+
+      const cargo = this.pickField(row, ['cargo', 'puesto', 'posicion']) || 'Colaborador';
+      const ingreso = this.formatDate(this.pickField(row, ['fecha ingreso', 'ingreso', 'fecha']));
+
+      out.push({
+        id: `emp-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
+        selected: true,
+        workbookName: sheet.workbookName,
+        sheetName: sheet.sheetName,
+        nombre,
+        apellido: last || '-',
+        cargo,
+        salario_base: Math.round(salario * 100) / 100,
+        fecha_ingreso: ingreso,
+        reason: `Empleado detectado en ${sheet.sheetName}`
+      });
+    });
+
+    return out;
+  }
+
+  private extractTaxes(sheet: ParsedExcelSheet): ExcelTaxProposal[] {
+    const out: ExcelTaxProposal[] = [];
+
+    sheet.rows.forEach((row, idx) => {
+      if (this.isExampleOrTotalRow(row)) return;
+
+      const label = this.pickField(row, ['impuesto', 'tipo', 'concepto', 'descripcion', 'nombre']);
+      const amount = this.parseAmount(this.pickField(row, ['monto', 'saldo', 'total', 'valor', 'pagar']));
+      const rate = this.parseAmount(this.pickField(row, ['tasa', 'porcentaje', 'iva', 'itbms', 'retencion']));
+
+      if (!label || (amount <= 0 && rate <= 0)) return;
+
+      const norm = this.normalizeText(label);
+      const isRet = norm.includes('retencion') || norm.includes('isr');
+
+      out.push({
+        id: `tax-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
+        selected: rate > 0 && rate <= 30,
+        workbookName: sheet.workbookName,
+        sheetName: sheet.sheetName,
+        label,
+        iva_porcentaje: !isRet && rate > 0 && rate <= 30 ? rate : 7,
+        retencion_porcentaje: isRet && rate > 0 && rate <= 30 ? rate : 0,
+        amount: Math.round(amount * 100) / 100,
+        reason: `Registro fiscal en ${sheet.sheetName}`
+      });
+    });
+
+    return out;
+  }
+
+  // ==================== CLASSIFICATION & UTILS ====================
+
+  private isExampleOrTotalRow(row: Record<string, any>): boolean {
+    const values = Object.values(row).map(v => this.normalizeText(String(v ?? '')));
+    const firstNonEmpty = values.find(Boolean) || '';
+    if (!firstNonEmpty) return true;
+    if (
+      firstNonEmpty.startsWith('ejemplo') ||
+      firstNonEmpty === 'total' ||
+      firstNonEmpty.startsWith('totales') ||
+      firstNonEmpty.startsWith('subtotal') ||
+      firstNonEmpty.startsWith('nota:')
+    ) {
+      return true;
+    }
+    return values.some(v => v === 'ejemplo' || v.startsWith('ejemplo -') || v.startsWith('ejemplo:'));
+  }
+
+  private mapGroupToAccountType(groupHint: string, nameHint: string): AccountType {
+    const text = this.normalizeText(`${groupHint} ${nameHint}`);
+    if (text.includes('costo')) return 'Costo';
+    if (text.includes('ingreso') || text.includes('venta') || text.includes('entrada')) return 'Ingreso';
+    if (text.includes('activo') || text.includes('caja') || text.includes('banco') || text.includes('cxc')) return 'Activo';
+    if (text.includes('pasivo') || text.includes('prestamo') || text.includes('por pagar') || text.includes('cxp')) return 'Pasivo';
+    if (text.includes('patrimonio') || text.includes('capital') || text.includes('utilidad')) return 'Patrimonio';
+    if (text.includes('gasto') || text.includes('egreso') || text.includes('salida')) return 'Gasto';
+    return 'Gasto';
+  }
+
+  private resolveMovementType(
+    groupHint: string,
+    catHint: string,
+    desc: string,
+    direction: 'in' | 'out'
+  ): AccountType {
+    const g = this.normalizeText(`${groupHint} ${catHint}`);
+    if (g.includes('costo')) return 'Costo';
+    if (g.includes('prestamo') || g.includes('pasivo') || g.includes('financiamiento')) return 'Pasivo';
+    if (g.includes('patrimonio') || g.includes('capital') || g.includes('aporte')) return 'Patrimonio';
+    if (g.includes('activo') && !g.includes('venta de activos')) return 'Activo';
+    if (g.includes('ingreso operativo') || g.includes('venta') || g.includes('cobro')) return 'Ingreso';
+    if (g.includes('gasto operativo') || g.includes('gasto')) return 'Gasto';
+
+    if (direction === 'in') {
+      const d = this.normalizeText(desc);
+      if (d.includes('prestamo')) return 'Pasivo';
+      return 'Ingreso';
+    }
+    return 'Gasto';
+  }
+
+  private findMatchingCategory(
+    text: string,
+    tipo: AccountType,
+    categories: AiCategoryOption[]
+  ): AiCategoryOption | null {
+    const norm = this.normalizeText(text);
+    if (!norm) return null;
+
+    const exact = categories.find(c => this.normalizeText(c.nombre) === norm);
+    if (exact) return exact;
+
+    const sameType = categories.filter(c => c.tipo === tipo);
+    const partial = sameType.find(c => {
+      const cn = this.normalizeText(c.nombre);
+      return cn.length >= 4 && (norm.includes(cn) || cn.includes(norm));
+    });
+    if (partial) return partial;
+
+    return null;
+  }
+
+  private inferFallbackCategoryName(
+    desc: string,
+    tipo: AccountType,
+    existing: AiCategoryOption[],
+    proposed: ExcelCategoryProposal[]
+  ): string {
+    const d = this.normalizeText(desc);
+    const sameTypeExisting = existing.filter(c => c.tipo === tipo);
+    const sameTypeProposed = proposed.filter(c => c.tipo === tipo);
+
+    const keywordMap: { keys: string[]; target: string }[] = [
+      { keys: ['nomina', 'planilla', 'salario', 'sueldo', 'quincena'], target: 'Planilla' },
+      { keys: ['alquiler', 'arrendamiento', 'renta'], target: 'Alquiler' },
+      { keys: ['luz', 'agua', 'internet', 'telefon', 'naturgy', 'ensa', 'idaan', 'cwp'], target: 'Servicios Básicos' },
+      { keys: ['combustible', 'gasolina', 'diesel', 'peaje', 'uber', 'transporte'], target: 'Transporte y Combustible' },
+      { keys: ['comision', 'itbms', 'banco', 'ach', 'cheque', 'mantenimiento'], target: 'Comisiones Bancarias' },
+      { keys: ['impuesto', 'dgi', 'css', 'tributo'], target: 'Impuestos y Tasas' },
+      { keys: ['prestamo', 'cuota'], target: 'Préstamos por Pagar' },
+      { keys: ['venta', 'factura', 'cobro', 'deposito', 'honorario', 'servicio'], target: 'Ingresos Operativos' }
+    ];
+
+    for (const rule of keywordMap) {
+      if (rule.keys.some(k => d.includes(k))) {
+        const matchEx = sameTypeExisting.find(c => this.normalizeText(c.nombre).includes(this.normalizeText(rule.target)));
+        if (matchEx) return matchEx.nombre;
+        const matchProp = sameTypeProposed.find(c => this.normalizeText(c.name).includes(this.normalizeText(rule.target)));
+        if (matchProp) return matchProp.name;
+        return rule.target;
       }
     }
-    return undefined;
+
+    if (sameTypeExisting.length > 0) return sameTypeExisting[0].nombre;
+    return tipo === 'Ingreso' ? 'Ingresos Generales' : tipo === 'Costo' ? 'Costos Operativos' : 'Gastos Generales';
+  }
+
+  private pickField(row: Record<string, any>, candidates: string[]): string {
+    const keys = Object.keys(row);
+    for (const cand of candidates) {
+      const exactKey = keys.find(k => this.normalizeText(k) === cand);
+      if (exactKey && this.cellToString(row[exactKey]) !== '') {
+        return this.cellToString(row[exactKey]);
+      }
+    }
+    for (const cand of candidates) {
+      const partialKey = keys.find(k => this.normalizeText(k).includes(cand));
+      if (partialKey && this.cellToString(row[partialKey]) !== '') {
+        return this.cellToString(row[partialKey]);
+      }
+    }
+    return '';
   }
 
   private parseAmount(val: any): number {
     if (typeof val === 'number') return isNaN(val) ? 0 : val;
-    if (typeof val === 'string') {
-      const cleaned = val.replace(/[$,\sMXNUSD]/gi, '');
-      const n = parseFloat(cleaned);
-      return isNaN(n) ? 0 : n;
+    if (!val) return 0;
+    const raw = String(val).trim();
+    if (!raw || raw === '-' || raw === 'N/A') return 0;
+    const isNegativeParen = raw.startsWith('(') && raw.endsWith(')');
+    let cleaned = raw.replace(/[^0-9.,\-]/g, '');
+    if (cleaned.includes(',') && cleaned.includes('.')) {
+      if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+        cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+      } else {
+        cleaned = cleaned.replace(/,/g, '');
+      }
+    } else if (cleaned.includes(',') && !cleaned.includes('.')) {
+      const parts = cleaned.split(',');
+      cleaned = parts[parts.length - 1].length === 2 ? cleaned.replace(',', '.') : cleaned.replace(/,/g, '');
     }
-    return 0;
+    const parsed = parseFloat(cleaned);
+    if (isNaN(parsed)) return 0;
+    return isNegativeParen ? -Math.abs(parsed) : parsed;
   }
 
-  private normalizeAccountType(raw: string): AccountType {
-    const v = String(raw || '').toLowerCase().trim();
-    if (v.includes('ingres') || v === 'income' || v.includes('venta') || v.includes('cobro')) return 'Ingreso';
-    if (v.includes('cost')) return 'Costo';
-    if (v.includes('gast') || v.includes('egres') || v === 'expense' || v.includes('compra') || v.includes('pago')) return 'Gasto';
-    if (v.includes('activ') || v === 'asset' || v.includes('banco') || v.includes('caja')) return 'Activo';
-    if (v.includes('pasiv') || v === 'liability' || v.includes('deuda') || v.includes('prestamo')) return 'Pasivo';
-    if (v.includes('capit') || v.includes('patrim') || v === 'equity') return 'Patrimonio';
-    return 'Gasto';
-  }
-
-  private inferTypeFromText(text: string): AccountType {
-    const t = text.toLowerCase();
-    if (/venta|ingreso|factura emitida|cobro|honorario|servicio prestado|alquiler cobrado/.test(t)) return 'Ingreso';
-    if (/costo de venta|materia prima|mercancia|mercancía/.test(t)) return 'Costo';
-    if (/banco|caja|efectivo|inventario|equipo|mobiliario|activo|cuenta por cobrar/.test(t)) return 'Activo';
-    if (/préstamo|prestamo|crédito|credito|proveedor|impuesto por pagar|pasivo|deuda/.test(t)) return 'Pasivo';
-    if (/capital|patrimonio|aportación|aportacion|utilidad retenida/.test(t)) return 'Patrimonio';
-    return 'Gasto';
-  }
-
-  private defaultCategoryName(type: AccountType): string {
-    switch (type) {
-      case 'Ingreso': return 'Ingresos Operativos';
-      case 'Costo': return 'Costos Operativos';
-      case 'Gasto': return 'Gastos Generales';
-      case 'Activo': return 'Activo Corriente';
-      case 'Pasivo': return 'Pasivo Corriente';
-      case 'Patrimonio': return 'Patrimonio';
+  private formatDate(val: any): string {
+    if (!val) return new Date().toISOString().split('T')[0];
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      return val.toISOString().split('T')[0];
     }
+    if (typeof val === 'number' && val > 25000 && val < 70000) {
+      const utc = new Date(Math.round((val - 25569) * 86400 * 1000));
+      if (!isNaN(utc.getTime())) return utc.toISOString().split('T')[0];
+    }
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+    const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    if (dmy) {
+      const day = dmy[1].padStart(2, '0');
+      const month = dmy[2].padStart(2, '0');
+      const year = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+      return `${year}-${month}-${day}`;
+    }
+    const parsed = new Date(str);
+    if (!isNaN(parsed.getTime())) return parsed.toISOString().split('T')[0];
+    return new Date().toISOString().split('T')[0];
   }
 
-  private isDuplicate(description: string, amount: number, existingMovements: any[]): boolean {
-    const norm = description.toLowerCase().trim();
-    return (existingMovements || []).some((m) => {
-      const desc = String(m.descripcion || m.description || '').toLowerCase().trim();
-      const monto = Number(m.monto ?? m.amount ?? 0);
-      return desc === norm && Math.abs(monto - amount) < 0.01;
-    });
+  private normalizeText(text: string): string {
+    return (text || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
   }
 }
