@@ -178,6 +178,10 @@ export class DataService {
       client
     );  }
 
+  eliminarCliente(data: { id: string | number; idcreador?: string | null }) {
+    return this.http.post<any>(`${this.url}deletecliente`, data);
+  }
+
 
 
     getclients(data:any){

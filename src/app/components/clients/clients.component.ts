@@ -211,8 +211,26 @@ public data:any
   }
 
   deleteUser(event: Event, id: string) {
-   
-    this.showNotification('Cliente eliminado');
+    event.stopPropagation();
+    if (!confirm('¿Estás seguro de eliminar este cliente?')) return;
+
+    this.dataService.eliminarCliente({ id, idcreador: this.authService.getTenantId() }).subscribe({
+      next: (resp) => {
+        if (resp?.ok) {
+          this.tabla = this.tabla.filter((c: any) => String(c.id) !== String(id));
+          this.showNotification('Cliente eliminado correctamente', 'success');
+          this.getusers();
+        } else {
+          this.showNotification(resp?.msg || 'No se pudo eliminar el cliente', 'error');
+        }
+      },
+      error: (err) => {
+        const msg = err?.status === 404
+          ? 'El servidor aún no tiene habilitada la ruta deletecliente.'
+          : 'Error al eliminar el cliente';
+        this.showNotification(msg, 'error');
+      }
+    });
   }
 
   private showNotification(message: string, type: 'success' | 'error' = 'success') {
