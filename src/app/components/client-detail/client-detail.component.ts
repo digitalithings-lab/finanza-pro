@@ -108,8 +108,8 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   showExcelModal = false;
   isAnalyzingExcel = false;
   isApplyingExcel = false;
-  excelWorkbook: ParsedExcelWorkbook | null = null;
-  selectedExcelSheet = '';
+  isDraggingExcel = false;
+  excelWorkbooks: ParsedExcelWorkbook[] = [];
   excelAnalysis: ExcelAnalysisResult | null = null;
   readonly excelAccountTypes: AccountType[] = ['Ingreso', 'Gasto', 'Costo', 'Activo', 'Pasivo', 'Patrimonio'];
 
@@ -1285,62 +1285,109 @@ public datas:any
 
   openExcelModal() {
     this.showExcelModal = true;
-    this.excelWorkbook = null;
+    this.excelWorkbooks = [];
     this.excelAnalysis = null;
-    this.selectedExcelSheet = '';
+    this.isDraggingExcel = false;
   }
 
   closeExcelModal() {
     if (this.isApplyingExcel) return;
     this.showExcelModal = false;
-    this.excelWorkbook = null;
+    this.excelWorkbooks = [];
     this.excelAnalysis = null;
-    this.selectedExcelSheet = '';
+    this.isDraggingExcel = false;
+  }
+
+  onExcelDragOver(event: DragEvent) {
+    event.preventDefault();
+    this.isDraggingExcel = true;
+  }
+
+  onExcelDrop(event: DragEvent) {
+    event.preventDefault();
+    this.isDraggingExcel = false;
+    const files = Array.from(event.dataTransfer?.files ?? []).filter((f) =>
+      /\.(xlsx|xls|csv)$/i.test(f.name)
+    );
+    if (files.length > 0) {
+      this.processExcelFiles(files);
+    }
   }
 
   async onExcelFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;
-    const file = input?.files?.[0];
+    const files = Array.from(input?.files ?? []);
     if (input) input.value = '';
-    if (!file) return;
+    if (files.length === 0) return;
+    await this.processExcelFiles(files);
+  }
 
+  private async processExcelFiles(files: File[]) {
     this.isAnalyzingExcel = true;
     try {
-      this.excelWorkbook = await this.excelAiService.parseWorkbook(file);
-      if (this.excelWorkbook.sheets.length === 0) {
-        this.showNotification('El archivo Excel no contiene hojas con datos.', 'error');
+      const parsedList: ParsedExcelWorkbook[] = [];
+      for (const file of files) {
+        const wb = await this.excelAiService.parseWorkbook(file);
+        if (wb.sheets.length > 0) {
+          parsedList.push(wb);
+        }
+      }
+
+      if (parsedList.length === 0) {
+        this.showNotification('Ninguno de los archivos Excel seleccionados contiene hojas con datos.', 'error');
         this.isAnalyzingExcel = false;
         return;
       }
-      this.selectedExcelSheet = this.excelWorkbook.sheets[0].name;
+
+      this.excelWorkbooks = [...this.excelWorkbooks, ...parsedList];
       await this.runExcelAnalysis();
     } catch (err) {
       console.error(err);
-      this.showNotification('No se pudo leer el archivo Excel.', 'error');
+      this.showNotification('No se pudo leer uno o más archivos Excel.', 'error');
       this.isAnalyzingExcel = false;
     }
   }
 
-  async reanalyzeExcelSheet() {
-    if (!this.excelWorkbook) return;
-    this.isAnalyzingExcel = true;
-    await this.runExcelAnalysis();
+  resetExcelImport() {
+    this.excelWorkbooks = [];
+    this.excelAnalysis = null;
   }
 
   private async runExcelAnalysis() {
-    if (!this.excelWorkbook) return;
-    const sheet =
-      this.excelWorkbook.sheets.find((s) => s.name === this.selectedExcelSheet) ??
-      this.excelWorkbook.sheets[0];
+    if (this.excelWorkbooks.length === 0) return;
 
-    this.excelAnalysis = await this.excelAiService.analyzeSheet(
-      sheet.rows,
-      sheet.name,
-      String(this.ids || ''),
-      this.datas || [],
-      this.transactions || [],
-      this.datos?.nombre
-    );
+    const allEntries: ExcelProposedEntry[] = [];
+    let totalRows = 0;
+
+    for (const wb of this.excelWorkbooks) {
+      for (const sheet of wb.sheets) {
+        totalRows += sheet.rows.length;
+        const result = await this.excelAiService.analyzeSheet(
+          sheet.rows,
+          sheet.name,
+          String(this.ids || ''),
+          this.datas || [],
+          this.transactions || [],
+          this.datos?.nombre
+        );
+        result.entries.forEach((entry) => {
+          entry.sourceFile = `${wb.fileName} · ${sheet.name}`;
+          allEntries.push(entry);
+        });
+      }
+    }
+
+    const toRegister = allEntries.filter((e) => e.action === 'register').length;
+    const duplicates = allEntries.filter((e) => e.action === 'skip_duplicate').length;
+
+    this.excelAnalysis = {
+      summary:
+        `Se analizaron ${this.excelWorkbooks.length} archivo(s) (${totalRows} filas). ` +
+        `Se proponen ${toRegister} asiento(s) para registrar` +
+        (duplicates > 0 ? ` y se detectaron ${duplicates} posible(s) duplicado(s).` : '.'),
+      source: 'local-analyzer',
+      entries: allEntries
+    };
     this.isAnalyzingExcel = false;
   }
 
@@ -1442,7 +1489,7 @@ public datas:any
 
     this.isApplyingExcel = false;
     this.showExcelModal = false;
-    this.excelWorkbook = null;
+    this.excelWorkbooks = [];
     this.excelAnalysis = null;
 
     this.getCategoriesByTipo();

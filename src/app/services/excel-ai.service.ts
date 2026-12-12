@@ -17,6 +17,7 @@ export interface ExcelProposedEntry {
   suggestedCategoryName: string;
   action: ExcelProposedAction;
   reason: string;
+  sourceFile?: string;
 }
 
 export interface ExcelAnalysisResult {

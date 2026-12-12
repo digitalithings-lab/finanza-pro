@@ -1471,43 +1471,47 @@
       </div>
 
       <div class="p-6 overflow-y-auto flex-1 space-y-4">
-        <input #excelFileInput type="file" accept=".xlsx,.xls,.csv" class="hidden" (change)="onExcelFileSelected($event)" />
+        <input #excelFileInput type="file" accept=".xlsx,.xls,.csv" multiple class="hidden" (change)="onExcelFileSelected($event)" />
 
-        <!-- Paso 1: Subir Excel -->
-        <div *ngIf="!excelAnalysis && !isAnalyzingExcel" (click)="excelFileInput.click()"
+        <!-- Paso 1: Subir uno o más Excel -->
+        <div *ngIf="!excelAnalysis && !isAnalyzingExcel"
+          (click)="excelFileInput.click()"
+          (dragover)="onExcelDragOver($event)"
+          (dragleave)="isDraggingExcel = false"
+          (drop)="onExcelDrop($event)"
+          [ngClass]="{ 'border-emerald-500 bg-emerald-50/40': isDraggingExcel }"
           class="border-2 border-dashed border-gray-200 dark:border-slate-700 rounded-2xl p-10 text-center cursor-pointer hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-500/5 transition-all">
           <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
             <lucide-icon [img]="Upload" class="w-7 h-7"></lucide-icon>
           </div>
-          <p class="text-sm font-bold text-navy-800 dark:text-slate-100">Haz clic para seleccionar tu archivo Excel</p>
-          <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">Formatos soportados: .xlsx, .xls, .csv</p>
+          <p class="text-sm font-bold text-navy-800 dark:text-slate-100">Arrastra o haz clic para seleccionar uno o más archivos Excel</p>
+          <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">Formatos soportados: .xlsx, .xls, .csv (selección múltiple habilitada)</p>
         </div>
 
         <!-- Cargando análisis -->
         <div *ngIf="isAnalyzingExcel" class="py-12 text-center space-y-3">
           <div class="w-10 h-10 mx-auto border-4 border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin"></div>
-          <p class="text-sm font-bold text-navy-800 dark:text-slate-100">Analizando "{{ excelWorkbook?.fileName }}" con IA...</p>
+          <p class="text-sm font-bold text-navy-800 dark:text-slate-100">Analizando archivos Excel con IA...</p>
           <p class="text-xs text-gray-500 dark:text-slate-400">Cruzando columnas contra las categorías y movimientos actuales.</p>
         </div>
 
         <!-- Paso 2: Vista previa y confirmación -->
         <div *ngIf="excelAnalysis && !isAnalyzingExcel" class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="px-3 py-1 rounded-full bg-gray-100 dark:bg-slate-800 text-xs font-bold text-navy-800 dark:text-slate-200">
-              {{ excelWorkbook?.fileName }}
-            </span>
-
-            <div *ngIf="excelWorkbook && excelWorkbook.sheets.length > 1" class="flex items-center gap-2 text-xs">
-              <span class="font-bold text-gray-500 dark:text-slate-400">Hoja:</span>
-              <select [(ngModel)]="selectedExcelSheet" (change)="reanalyzeExcelSheet()"
-                class="px-2.5 py-1 rounded-lg bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100">
-                <option *ngFor="let s of excelWorkbook.sheets" [value]="s.name">{{ s.name }} ({{ s.rows.length }})</option>
-              </select>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span *ngFor="let wb of excelWorkbooks" class="px-3 py-1 rounded-full bg-gray-100 dark:bg-slate-800 text-xs font-bold text-navy-800 dark:text-slate-200">
+                {{ wb.fileName }}
+              </span>
             </div>
 
-            <button type="button" (click)="excelFileInput.click()" class="text-xs font-bold text-brand-500 hover:underline">
-              Cambiar archivo
-            </button>
+            <div class="flex items-center gap-3">
+              <button type="button" (click)="excelFileInput.click()" class="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline">
+                + Agregar más Excel
+              </button>
+              <button type="button" (click)="resetExcelImport()" class="text-xs font-bold text-gray-400 hover:text-red-500">
+                Limpiar
+              </button>
+            </div>
           </div>
 
           <div class="p-3.5 rounded-xl bg-brand-500/10 border border-brand-500/20 text-xs text-navy-800 dark:text-slate-200">
@@ -1546,7 +1550,7 @@
                   <td class="p-2.5"><input type="checkbox" [(ngModel)]="row.selected" /></td>
                   <td class="p-2.5">
                     <input type="text" [(ngModel)]="row.description" class="w-full px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100" />
-                    <span class="block text-[10px] text-gray-400 mt-0.5">{{ row.reason }}</span>
+                    <span class="block text-[10px] text-gray-400 mt-0.5">{{ row.sourceFile ? row.sourceFile + ' · ' : '' }}{{ row.reason }}</span>
                   </td>
                   <td class="p-2.5">
                     <select [(ngModel)]="row.accountType" class="px-2 py-1 rounded bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100">
