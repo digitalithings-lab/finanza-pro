@@ -23,7 +23,8 @@ import {
   X,
   FileSpreadsheet,
   Sparkles,
-  RefreshCw
+  RefreshCw,
+  Search
 } from 'lucide-angular';
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
@@ -88,6 +89,16 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   readonly TrendingUp = TrendingUp;
   readonly X = X;
   readonly FileSpreadsheet = FileSpreadsheet;
+  readonly Search = Search;
+
+  // Table search filters
+  txSearch = '';
+  catSearch = '';
+  invoiceSearch = '';
+  employeeSearch = '';
+  payrollSearch = '';
+  cashflowSearch = '';
+  excelSearchTerm = '';
   readonly Sparkles = Sparkles;
   readonly RefreshCw = RefreshCw;
   private lastDocsFetchAt = 0;
@@ -1290,6 +1301,98 @@ public datas:any
       },
       error: (err: any) => console.error(err)
     });
+  }
+
+  get filteredTransactions(): Transaction[] {
+    const q = this.txSearch.trim().toLowerCase();
+    if (!q) return this.transactions || [];
+    return (this.transactions || []).filter((t: any) =>
+      `${t.date || ''} ${t.description || ''} ${t.category || ''} ${t.tipo || ''} ${t.amount ?? ''}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredCategories(): any[] {
+    const q = this.catSearch.trim().toLowerCase();
+    if (!q) return this.datas || [];
+    return (this.datas || []).filter((c: any) =>
+      `${c.codigo || ''} ${c.nombre || ''} ${c.tipo || ''}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredInvoices(): Invoice[] {
+    const q = this.invoiceSearch.trim().toLowerCase();
+    if (!q) return this.invoices || [];
+    return (this.invoices || []).filter((f: Invoice) =>
+      `${f.cliente_final || ''} ${f.concepto || ''} ${f.estado || ''} ${f.fecha_emision || ''} ${f.fecha_vencimiento || ''} ${f.total ?? ''}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredEmployees(): Employee[] {
+    const q = this.employeeSearch.trim().toLowerCase();
+    if (!q) return this.employees || [];
+    return (this.employees || []).filter((e: Employee) =>
+      `${e.nombre || ''} ${e.apellido || ''} ${e.cargo || ''} ${e.estado || ''} ${e.salario_base ?? ''}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredPayrollPayments(): PayrollPayment[] {
+    const q = this.payrollSearch.trim().toLowerCase();
+    if (!q) return this.payrollPayments || [];
+    return (this.payrollPayments || []).filter((p: PayrollPayment) =>
+      `${p.nombre || ''} ${p.apellido || ''} ${p.periodo_inicio || ''} ${p.periodo_fin || ''} ${p.fecha_pago || ''}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredCashFlow(): { mes: string; entradas: number; salidas: number; saldoMes: number; saldoAcumulado: number }[] {
+    const q = this.cashflowSearch.trim().toLowerCase();
+    const list = this.cashFlowByMonth;
+    if (!q) return list;
+    return list.filter((f) => `${f.mes}`.toLowerCase().includes(q));
+  }
+
+  get filteredExcelMovements(): ExcelMovementProposal[] {
+    const list = this.excelAnalysis?.movements ?? [];
+    const q = this.excelSearchTerm.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((m) =>
+      `${m.date} ${m.description} ${m.suggestedCategoryName} ${m.tipo} ${m.sheetName} ${m.amount}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredExcelCategories(): ExcelCategoryProposal[] {
+    const list = this.excelAnalysis?.categories ?? [];
+    const q = this.excelSearchTerm.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((c) =>
+      `${c.code || ''} ${c.name} ${c.tipo} ${c.sheetName}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredExcelInvoices(): ExcelInvoiceProposal[] {
+    const list = this.excelAnalysis?.invoices ?? [];
+    const q = this.excelSearchTerm.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((i) =>
+      `${i.cliente_final} ${i.concepto} ${i.fecha_vencimiento} ${i.subtotal}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredExcelEmployees(): ExcelEmployeeProposal[] {
+    const list = this.excelAnalysis?.employees ?? [];
+    const q = this.excelSearchTerm.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((e) =>
+      `${e.nombre} ${e.apellido} ${e.cargo} ${e.salario_base}`.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredExcelTaxes() {
+    const list = this.excelAnalysis?.taxes ?? [];
+    const q = this.excelSearchTerm.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((t) =>
+      `${t.label} ${t.iva_porcentaje} ${t.retencion_porcentaje} ${t.amount}`.toLowerCase().includes(q)
+    );
   }
 
   // ==================== EXCEL + IA ====================

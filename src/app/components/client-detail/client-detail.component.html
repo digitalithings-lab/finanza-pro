@@ -540,13 +540,24 @@
         <!-- Tabla Libro Diario -->
         <div class="lg:col-span-2">
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40">
+            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h3 class="font-bold text-navy-800 dark:text-slate-100">Libro Diario — Movimientos</h3>
+              <div class="relative w-full sm:w-64">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
+                </div>
+                <input
+                  type="text"
+                  [(ngModel)]="txSearch"
+                  placeholder="Buscar movimiento..."
+                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+                >
+              </div>
             </div>
-            <div class="overflow-x-auto">
+            <div class="overflow-auto max-h-[55vh]">
               <table class="w-full text-left text-sm">
-                <thead>
-                  <tr class="bg-gray-50/50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+                  <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
                     <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Fecha</th>
                     <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Descripción</th>
                     <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Categoría</th>
@@ -555,7 +566,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
-                  <tr *ngFor="let t of transactions" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
+                  <tr *ngFor="let t of filteredTransactions" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td class="px-6 py-4 text-gray-400 dark:text-slate-400 text-xs">{{ t.date | date }}</td>
                     <td class="px-6 py-4 font-semibold text-navy-800 dark:text-slate-100">{{ t.description }}</td>
                     <td class="px-6 py-4 text-gray-600 dark:text-slate-300">{{ t.category }}</td>
@@ -870,13 +881,24 @@
         <!-- Tabla de categorías -->
         <div class="lg:col-span-2">
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40">
+            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h3 class="font-bold text-navy-800 dark:text-slate-100">Categorías Registradas</h3>
+              <div class="relative w-full sm:w-64">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
+                </div>
+                <input
+                  type="text"
+                  [(ngModel)]="catSearch"
+                  placeholder="Buscar categoría o código..."
+                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+                >
+              </div>
             </div>
-            <div class="overflow-x-auto">
+            <div class="overflow-auto max-h-[55vh]">
               <table class="w-full text-left text-sm">
-                <thead>
-                  <tr class="bg-gray-50/50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+                  <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
                     <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Código</th>
                     <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Nombre</th>
                     <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Tipo</th>
@@ -885,7 +907,7 @@
                 </thead>
                 <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
                   <tr
-                    *ngFor="let cat of datas"
+                    *ngFor="let cat of filteredCategories"
                     class="transition-colors group"
                     [ngClass]="cat.tipo === 'Grupo' ? 'bg-gray-50/70 dark:bg-slate-800/60' : 'hover:bg-gray-50 dark:hover:bg-slate-800/40'"
                   >
@@ -1065,13 +1087,24 @@
           </div>
 
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40">
+            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h3 class="font-bold text-navy-800 dark:text-slate-100">Facturas</h3>
+              <div class="relative w-full sm:w-64">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
+                </div>
+                <input
+                  type="text"
+                  [(ngModel)]="invoiceSearch"
+                  placeholder="Buscar factura o cliente..."
+                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+                >
+              </div>
             </div>
-            <div class="overflow-x-auto">
+            <div class="overflow-auto max-h-[55vh]">
               <table class="w-full text-left text-sm">
-                <thead>
-                  <tr class="bg-gray-50/50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+                  <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Cliente Final</th>
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Concepto</th>
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Emisión</th>
@@ -1082,7 +1115,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
-                  <tr *ngFor="let f of invoices" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
+                  <tr *ngFor="let f of filteredInvoices" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ f.cliente_final }}</td>
                     <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ f.concepto }}</td>
                     <td class="px-4 py-3 text-gray-400 dark:text-slate-400 text-xs">{{ f.fecha_emision | date }}</td>
@@ -1159,13 +1192,24 @@
         </div>
         <div class="lg:col-span-2">
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40">
+            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h3 class="font-bold text-navy-800 dark:text-slate-100">Empleados</h3>
+              <div class="relative w-full sm:w-64">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
+                </div>
+                <input
+                  type="text"
+                  [(ngModel)]="employeeSearch"
+                  placeholder="Buscar empleado o cargo..."
+                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+                >
+              </div>
             </div>
-            <div class="overflow-x-auto">
+            <div class="overflow-auto max-h-[55vh]">
               <table class="w-full text-left text-sm">
-                <thead>
-                  <tr class="bg-gray-50/50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+                  <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Nombre</th>
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Cargo</th>
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px] text-right">Salario Base</th>
@@ -1174,7 +1218,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
-                  <tr *ngFor="let e of employees" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
+                  <tr *ngFor="let e of filteredEmployees" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ e.nombre }} {{ e.apellido }}</td>
                     <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ e.cargo }}</td>
                     <td class="px-4 py-3 text-right font-bold text-navy-800 dark:text-slate-100">${{ e.salario_base | number }}</td>
@@ -1262,13 +1306,24 @@
 
         <div class="lg:col-span-2">
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40">
+            <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h3 class="font-bold text-navy-800 dark:text-slate-100">Historial de Pagos</h3>
+              <div class="relative w-full sm:w-64">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
+                </div>
+                <input
+                  type="text"
+                  [(ngModel)]="payrollSearch"
+                  placeholder="Buscar pago o empleado..."
+                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+                >
+              </div>
             </div>
-            <div class="overflow-x-auto">
+            <div class="overflow-auto max-h-[55vh]">
               <table class="w-full text-left text-sm">
-                <thead>
-                  <tr class="bg-gray-50/50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+                  <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Empleado</th>
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Periodo</th>
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px] text-right">Bruto</th>
@@ -1279,7 +1334,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
-                  <tr *ngFor="let p of payrollPayments" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
+                  <tr *ngFor="let p of filteredPayrollPayments" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ p.nombre }} {{ p.apellido }}</td>
                     <td class="px-4 py-3 text-gray-400 dark:text-slate-400 text-xs">{{ p.periodo_inicio | date }} - {{ p.periodo_fin | date }}</td>
                     <td class="px-4 py-3 text-right text-navy-800 dark:text-slate-200">${{ p.salario_bruto | number }}</td>
@@ -1415,10 +1470,23 @@
           </div>
         </div>
 
-        <div class="overflow-x-auto border-t border-gray-100 dark:border-slate-800">
+        <div class="px-6 py-3 border-t border-gray-100 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex justify-end">
+          <div class="relative w-full sm:w-64">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
+            </div>
+            <input
+              type="text"
+              [(ngModel)]="cashflowSearch"
+              placeholder="Buscar mes (ej. 2026-03)..."
+              class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+            >
+          </div>
+        </div>
+        <div class="overflow-auto max-h-[55vh] border-t border-gray-100 dark:border-slate-800">
           <table class="w-full text-left text-sm">
-            <thead>
-              <tr class="bg-gray-50/50 dark:bg-slate-800/50 text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
+            <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
+              <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
                 <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Mes</th>
                 <th class="px-6 py-3 uppercase tracking-wider text-[10px] text-right">Entradas</th>
                 <th class="px-6 py-3 uppercase tracking-wider text-[10px] text-right">Salidas</th>
@@ -1427,7 +1495,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
-              <tr *ngFor="let f of cashFlowByMonth" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
+              <tr *ngFor="let f of filteredCashFlow" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
                 <td class="px-6 py-4 font-semibold text-navy-800 dark:text-slate-100">{{ f.mes }}</td>
                 <td class="px-6 py-4 text-right text-green-600 dark:text-emerald-400 font-bold">${{ f.entradas | number }}</td>
                 <td class="px-6 py-4 text-right text-red-600 dark:text-red-400 font-bold">${{ f.salidas | number }}</td>
@@ -1560,6 +1628,19 @@
             </button>
           </div>
 
+          <!-- Buscador en vista previa Excel -->
+          <div class="relative w-full sm:w-80">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
+            </div>
+            <input
+              type="text"
+              [(ngModel)]="excelSearchTerm"
+              placeholder="Buscar en la tabla..."
+              class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+            >
+          </div>
+
           <!-- TAB: MOVIMIENTOS -->
           <div *ngIf="excelActiveModuleTab === 'movimientos'" class="space-y-3">
             <div class="grid grid-cols-3 gap-3">
@@ -1581,9 +1662,9 @@
               No se detectaron movimientos nuevos en los archivos cargados.
             </div>
 
-            <div *ngIf="excelAnalysis.movements.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[36vh]">
+            <div *ngIf="excelAnalysis.movements.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-auto max-h-[36vh]">
               <table class="w-full text-xs text-left">
-                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0 z-10">
                   <tr>
                     <th class="p-2.5"><input type="checkbox" [checked]="allExcelMovementsSelected" (change)="toggleAllExcelMovements($event)" /></th>
                     <th class="p-2.5">Fecha</th>
@@ -1595,7 +1676,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
-                  <tr *ngFor="let row of excelAnalysis.movements" [class.opacity-50]="!row.selected">
+                  <tr *ngFor="let row of filteredExcelMovements" [class.opacity-50]="!row.selected">
                     <td class="p-2.5"><input type="checkbox" [(ngModel)]="row.selected" /></td>
                     <td class="p-2.5 whitespace-nowrap text-gray-500 dark:text-slate-400">{{ row.date }}</td>
                     <td class="p-2.5 min-w-[220px]">
@@ -1634,9 +1715,9 @@
             <div *ngIf="excelAnalysis.categories.length === 0" class="py-8 text-center text-xs text-gray-400">
               No se detectaron hojas de catálogo contable o categorías.
             </div>
-            <div *ngIf="excelAnalysis.categories.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
+            <div *ngIf="excelAnalysis.categories.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-auto max-h-[38vh]">
               <table class="w-full text-xs text-left">
-                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0 z-10">
                   <tr>
                     <th class="p-2.5"><input type="checkbox" [checked]="allExcelCategoriesSelected" (change)="toggleAllExcelCategories($event)" /></th>
                     <th class="p-2.5">Código</th>
@@ -1646,7 +1727,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
-                  <tr *ngFor="let cat of excelAnalysis.categories" [class.opacity-50]="!cat.selected">
+                  <tr *ngFor="let cat of filteredExcelCategories" [class.opacity-50]="!cat.selected">
                     <td class="p-2.5"><input type="checkbox" [(ngModel)]="cat.selected" [disabled]="cat.alreadyExists" /></td>
                     <td class="p-2.5 text-gray-500">{{ cat.code || '—' }}</td>
                     <td class="p-2.5">
@@ -1674,9 +1755,9 @@
             <div *ngIf="excelAnalysis.invoices.length === 0" class="py-8 text-center text-xs text-gray-400">
               No se detectaron cuentas por cobrar reales (las filas de ejemplo se omiten automáticamente).
             </div>
-            <div *ngIf="excelAnalysis.invoices.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
+            <div *ngIf="excelAnalysis.invoices.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-auto max-h-[38vh]">
               <table class="w-full text-xs text-left">
-                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0 z-10">
                   <tr>
                     <th class="p-2.5">Sel</th>
                     <th class="p-2.5">Cliente</th>
@@ -1686,7 +1767,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
-                  <tr *ngFor="let inv of excelAnalysis.invoices" [class.opacity-50]="!inv.selected">
+                  <tr *ngFor="let inv of filteredExcelInvoices" [class.opacity-50]="!inv.selected">
                     <td class="p-2.5"><input type="checkbox" [(ngModel)]="inv.selected" /></td>
                     <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ inv.cliente_final }}</td>
                     <td class="p-2.5">{{ inv.concepto }}</td>
@@ -1703,9 +1784,9 @@
             <div *ngIf="excelAnalysis.employees.length === 0" class="py-8 text-center text-xs text-gray-400">
               No se detectaron colaboradores reales en la hoja de planilla.
             </div>
-            <div *ngIf="excelAnalysis.employees.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
+            <div *ngIf="excelAnalysis.employees.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-auto max-h-[38vh]">
               <table class="w-full text-xs text-left">
-                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0 z-10">
                   <tr>
                     <th class="p-2.5">Sel</th>
                     <th class="p-2.5">Nombre</th>
@@ -1714,7 +1795,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
-                  <tr *ngFor="let emp of excelAnalysis.employees" [class.opacity-50]="!emp.selected">
+                  <tr *ngFor="let emp of filteredExcelEmployees" [class.opacity-50]="!emp.selected">
                     <td class="p-2.5"><input type="checkbox" [(ngModel)]="emp.selected" /></td>
                     <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ emp.nombre }} {{ emp.apellido }}</td>
                     <td class="p-2.5">{{ emp.cargo }}</td>
@@ -1730,9 +1811,9 @@
             <div *ngIf="excelAnalysis.taxes.length === 0" class="py-8 text-center text-xs text-gray-400">
               No se detectaron parámetros de impuestos editables.
             </div>
-            <div *ngIf="excelAnalysis.taxes.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[38vh]">
+            <div *ngIf="excelAnalysis.taxes.length > 0" class="border border-gray-100 dark:border-slate-800 rounded-xl overflow-auto max-h-[38vh]">
               <table class="w-full text-xs text-left">
-                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0">
+                <thead class="bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 uppercase text-[10px] sticky top-0 z-10">
                   <tr>
                     <th class="p-2.5">Sel</th>
                     <th class="p-2.5">Concepto</th>
@@ -1742,7 +1823,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
-                  <tr *ngFor="let tax of excelAnalysis.taxes" [class.opacity-50]="!tax.selected">
+                  <tr *ngFor="let tax of filteredExcelTaxes" [class.opacity-50]="!tax.selected">
                     <td class="p-2.5"><input type="checkbox" [(ngModel)]="tax.selected" /></td>
                     <td class="p-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ tax.label }}</td>
                     <td class="p-2.5">{{ tax.iva_porcentaje }}%</td>

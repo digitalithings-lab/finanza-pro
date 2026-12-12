@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideAngularModule, UserPlus, Users, Edit, Trash2, Loader2, X, Eye, EyeOff, CheckCircle } from 'lucide-angular';
+import { LucideAngularModule, UserPlus, Users, Edit, Trash2, Loader2, X, Eye, EyeOff, CheckCircle, Search } from 'lucide-angular';
 import { AuthService } from 'src/app/services/auth.service';
 
 interface Personal {
@@ -52,6 +52,17 @@ export class PersonalcomponentComponent implements OnInit {
   readonly Eye = Eye;
   readonly EyeOff = EyeOff;
   readonly CheckCircle = CheckCircle;
+  readonly Search = Search;
+
+  searchTerm = '';
+
+  get filteredPersonal(): Personal[] {
+    const q = this.searchTerm.trim().toLowerCase();
+    if (!q) return this.data || [];
+    return (this.data || []).filter((p: Personal) =>
+      `${p.nombre} ${p.apellido} ${p.usuario} ${p.correo} ${p.rol}`.toLowerCase().includes(q)
+    );
+  }
 
   roles = ['Contador', 'Gerente', 'Cajero', 'Vendedor', 'Soporte'];
 
