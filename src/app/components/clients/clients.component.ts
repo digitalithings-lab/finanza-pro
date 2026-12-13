@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { LucideAngularModule, Search, Filter, Plus, ChevronRight, Trash2, X, UserPlus, CheckCircle } from 'lucide-angular';
+import { LucideAngularModule, Search, Filter, Plus, ChevronRight, Trash2, X, UserPlus, CheckCircle, Pencil } from 'lucide-angular';
 import { DataService } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
 
@@ -34,6 +34,19 @@ export class ClientsComponent implements OnInit {
   readonly X = X;
   readonly UserPlus = UserPlus;
   readonly CheckCircle = CheckCircle;
+  readonly Pencil = Pencil;
+
+  showEditModal = false;
+  savingEdit = false;
+  editClientModel = {
+    id: '',
+    nombre: '',
+    apellido: '',
+    correo: '',
+    usuario: '',
+    tipo: 'juridica',
+    password: ''
+  };
 
   showAsignarModal = false;
   selectedClient: any = null;
@@ -214,6 +227,54 @@ public data:any
       error: () => {
         this.asignando = false;
         this.showNotification('Error de conexión al asignar', 'error');
+      }
+    });
+  }
+
+  openEditClientModal(event: Event, user: any) {
+    event.stopPropagation();
+    this.editClientModel = {
+      id: String(user.id),
+      nombre: user.nombre || '',
+      apellido: user.apellido || '',
+      correo: user.correo || '',
+      usuario: user.usuario || '',
+      tipo: user.tipo === 'natural' ? 'natural' : 'juridica',
+      password: ''
+    };
+    this.showEditModal = true;
+  }
+
+  closeEditClientModal() {
+    if (this.savingEdit) return;
+    this.showEditModal = false;
+  }
+
+  saveEditClient() {
+    if (this.savingEdit || !this.editClientModel.nombre.trim() || !this.editClientModel.apellido.trim()) return;
+    this.savingEdit = true;
+    this.dataService.actualizarCliente({
+      id: this.editClientModel.id,
+      nombre: this.editClientModel.nombre.trim(),
+      apellido: this.editClientModel.apellido.trim(),
+      correo: this.editClientModel.correo.trim(),
+      usuario: this.editClientModel.usuario.trim(),
+      tipo: this.editClientModel.tipo,
+      password: this.editClientModel.password.trim() || undefined
+    }).subscribe({
+      next: (resp) => {
+        this.savingEdit = false;
+        if (resp?.ok || resp?.success) {
+          this.showEditModal = false;
+          this.showNotification('Cliente actualizado correctamente', 'success');
+          this.getusers();
+        } else {
+          this.showNotification(resp?.message || 'Error al actualizar cliente', 'error');
+        }
+      },
+      error: () => {
+        this.savingEdit = false;
+        this.showNotification('Error de conexión al actualizar cliente', 'error');
       }
     });
   }

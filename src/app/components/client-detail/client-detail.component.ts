@@ -24,7 +24,9 @@ import {
   FileSpreadsheet,
   Sparkles,
   RefreshCw,
-  Search
+  Search,
+  Pencil,
+  Check
 } from 'lucide-angular';
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso, Payable, FixedAsset, TaxDeclaration } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
@@ -60,6 +62,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   public ids:any
   public datos:any
   // Accounting form
+  newDate = new Date().toISOString().split('T')[0];
   newDescription = '';
   newAmount = 0;
   newCategorySelected: any = null;
@@ -93,6 +96,8 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   readonly X = X;
   readonly FileSpreadsheet = FileSpreadsheet;
   readonly Search = Search;
+  readonly Pencil = Pencil;
+  readonly Check = Check;
 
   // Table search filters
   txSearch = '';
@@ -243,6 +248,9 @@ newCategory: any;
   procesoContable: ProcesoContable | null = null;
   procesoEtapaActual: EtapaProceso = 'documentos';
   isEvaluatingProcess = false;
+  editingProcesoNota = false;
+  procesoNotaDraft = '';
+  savingProcesoNota = false;
 
   constructor(
     private route: ActivatedRoute,
@@ -300,12 +308,48 @@ newCategory: any;
     const data = {
       idcliente: this.ids,
       idcreador: this.tenantId,
-      etapa
+      etapa,
+      nota: this.procesoContable?.nota || null
     };
     this.dataService.guardarProcesoContable(data).subscribe(resp => {
       if (resp.ok === true) {
         this.procesoEtapaActual = etapa;
         this.getProcesoContable();
+      }
+    });
+  }
+
+  startEditProcesoNota() {
+    this.procesoNotaDraft = this.procesoContable?.nota || '';
+    this.editingProcesoNota = true;
+  }
+
+  cancelEditProcesoNota() {
+    this.editingProcesoNota = false;
+  }
+
+  saveProcesoNota() {
+    if (this.savingProcesoNota) return;
+    this.savingProcesoNota = true;
+    this.dataService.guardarProcesoContable({
+      idcliente: this.ids,
+      idcreador: this.tenantId,
+      etapa: this.procesoEtapaActual,
+      nota: this.procesoNotaDraft.trim() || null
+    }).subscribe({
+      next: (resp) => {
+        this.savingProcesoNota = false;
+        if (resp?.ok) {
+          this.editingProcesoNota = false;
+          this.getProcesoContable();
+          this.showNotification('Nota del proceso actualizada', 'success');
+        } else {
+          this.showNotification('No se pudo guardar la nota', 'error');
+        }
+      },
+      error: () => {
+        this.savingProcesoNota = false;
+        this.showNotification('Error al guardar la nota', 'error');
       }
     });
   }
@@ -874,7 +918,7 @@ public datas:any
     const entry: Transaction = {
       id: 't' + Date.now(),
       clientId: this.ids,
-      date: new Date().toISOString().split('T')[0],
+      date: this.newDate || new Date().toISOString().split('T')[0],
       description: this.newDescription,
       category: this.newCategorySelected.nombre,
       tipo: this.newCategorySelected.tipo,
@@ -887,7 +931,8 @@ public datas:any
       descripcion: this.newDescription,
       monto: this.newAmount,
       idcategoria: this.newCategorySelected.id,
-      tipo: this.newCategorySelected.tipo
+      tipo: this.newCategorySelected.tipo,
+      fecha: this.newDate || new Date().toISOString().split('T')[0]
     };
     this.dataService.insertarmovimiento(data).subscribe(resp => {
       console.log(resp);
@@ -914,12 +959,82 @@ public datas:any
         this.transactions = resp.data.map((row: any) => ({
           id:          String(row.id),
           clientId:    String(this.ids),
+          idcategoria: row.idcategoria != null ? String(row.idcategoria) : undefined,
           date:        row.fecha,
           description: row.descripcion,
           category:    row.nombre_categoria,
           tipo:        row.tipo,
           amount:      Number(row.monto)
         }));
+      }
+    });
+  }
+
+  // Inline Edit in Libro Diario
+  inlineEditTxId: string | null = null;
+  savingInlineTx = false;
+  inlineEditTx = {
+    id: '',
+    fecha: '',
+    descripcion: '',
+    monto: 0,
+    idcategoria: '' as any,
+    tipo: 'Gasto'
+  };
+
+  startInlineEditTx(t: Transaction) {
+    const matchedCat = this.usableCategoriesList.find(
+      (c: any) =>
+        (t.idcategoria && String(c.id) === String(t.idcategoria)) ||
+        String(c.nombre || '').toLowerCase() === String(t.category || '').toLowerCase()
+    );
+    this.inlineEditTxId = t.id;
+    this.inlineEditTx = {
+      id: t.id,
+      fecha: (t.date || '').slice(0, 10),
+      descripcion: t.description || '',
+      monto: Number(t.amount) || 0,
+      idcategoria: matchedCat ? String(matchedCat.id) : String(this.usableCategoriesList[0]?.id ?? ''),
+      tipo: t.tipo || (matchedCat ? matchedCat.tipo : 'Gasto')
+    };
+  }
+
+  onInlineTxCategoryChange() {
+    const cat = this.usableCategoriesList.find((c: any) => String(c.id) === String(this.inlineEditTx.idcategoria));
+    if (cat) this.inlineEditTx.tipo = cat.tipo;
+  }
+
+  cancelInlineEditTx() {
+    if (this.savingInlineTx) return;
+    this.inlineEditTxId = null;
+  }
+
+  saveInlineEditTx() {
+    if (this.savingInlineTx || !this.inlineEditTx.descripcion.trim() || !this.inlineEditTx.idcategoria) return;
+    this.savingInlineTx = true;
+    this.dataService.actualizarMovimiento({
+      id: this.inlineEditTx.id,
+      idcliente: this.ids,
+      idcreador: this.tenantId,
+      descripcion: this.inlineEditTx.descripcion.trim(),
+      monto: Number(this.inlineEditTx.monto),
+      idcategoria: this.inlineEditTx.idcategoria,
+      tipo: this.inlineEditTx.tipo,
+      fecha: this.inlineEditTx.fecha
+    }).subscribe({
+      next: (resp) => {
+        this.savingInlineTx = false;
+        if (resp?.ok) {
+          this.inlineEditTxId = null;
+          this.getmovimientos();
+          this.showNotification('Movimiento actualizado en el Libro Diario', 'success');
+        } else {
+          this.showNotification(resp?.message || 'No se pudo actualizar el movimiento', 'error');
+        }
+      },
+      error: () => {
+        this.savingInlineTx = false;
+        this.showNotification('Error al actualizar el movimiento', 'error');
       }
     });
   }
@@ -942,15 +1057,17 @@ public datas:any
 
   openEditTxModal(t: Transaction) {
     const matchedCat = this.usableCategoriesList.find(
-      (c: any) => String(c.nombre || '').toLowerCase() === String(t.category || '').toLowerCase()
+      (c: any) =>
+        (t.idcategoria && String(c.id) === String(t.idcategoria)) ||
+        String(c.nombre || '').toLowerCase() === String(t.category || '').toLowerCase()
     );
     this.editTxModel = {
       id: t.id,
       fecha: (t.date || '').slice(0, 10),
       descripcion: t.description || '',
       monto: Number(t.amount) || 0,
-      idcategoria: matchedCat ? matchedCat.id : (this.usableCategoriesList[0]?.id ?? ''),
-      tipo: matchedCat ? matchedCat.tipo : (t.tipo || 'Gasto')
+      idcategoria: matchedCat ? String(matchedCat.id) : String(this.usableCategoriesList[0]?.id ?? ''),
+      tipo: t.tipo || (matchedCat ? matchedCat.tipo : 'Gasto')
     };
     this.showEditTxModal = true;
   }
@@ -968,7 +1085,6 @@ public datas:any
   saveEditTx() {
     if (this.savingEditTx || !this.editTxModel.descripcion.trim() || !this.editTxModel.idcategoria) return;
     this.savingEditTx = true;
-    const cat = this.usableCategoriesList.find((c: any) => String(c.id) === String(this.editTxModel.idcategoria));
     this.dataService.actualizarMovimiento({
       id: this.editTxModel.id,
       idcliente: this.ids,
@@ -976,7 +1092,7 @@ public datas:any
       descripcion: this.editTxModel.descripcion.trim(),
       monto: Number(this.editTxModel.monto),
       idcategoria: this.editTxModel.idcategoria,
-      tipo: cat ? cat.tipo : this.editTxModel.tipo,
+      tipo: this.editTxModel.tipo,
       fecha: this.editTxModel.fecha
     }).subscribe({
       next: (resp) => {
@@ -992,6 +1108,499 @@ public datas:any
       error: () => {
         this.savingEditTx = false;
         this.showNotification('Error al actualizar movimiento', 'error');
+      }
+    });
+  }
+
+  // ============ UNIVERSAL EDIT MODALS (ALL ENTITIES) ============
+
+  // 1. Edit Client Info
+  showEditClientModal = false;
+  savingEditClient = false;
+  editClientForm = { id: '', nombre: '', apellido: '', correo: '', usuario: '', tipo: 'juridica', password: '' };
+
+  openEditClientModal() {
+    if (!this.datos) return;
+    this.editClientForm = {
+      id: String(this.datos.id || this.ids),
+      nombre: this.datos.nombre || '',
+      apellido: this.datos.apellido || '',
+      correo: this.datos.correo || '',
+      usuario: this.datos.usuario || '',
+      tipo: this.datos.tipo === 'natural' ? 'natural' : 'juridica',
+      password: ''
+    };
+    this.showEditClientModal = true;
+  }
+
+  saveEditClient() {
+    if (this.savingEditClient || !this.editClientForm.nombre.trim()) return;
+    this.savingEditClient = true;
+    this.dataService.actualizarCliente({
+      ...this.editClientForm,
+      password: this.editClientForm.password.trim() || undefined
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditClient = false;
+        if (resp?.ok || resp?.success) {
+          this.showEditClientModal = false;
+          this.obtenercliente();
+          this.showNotification('Datos del cliente actualizados', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar el cliente', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditClient = false;
+        this.showNotification('Error al actualizar el cliente', 'error');
+      }
+    });
+  }
+
+  // 2. Edit Category
+  showEditCatModal = false;
+  savingEditCat = false;
+  editCatForm = { id: '', codigo: '', nombre: '', tipo: 'Gasto' as any };
+
+  openEditCatModal(cat: any) {
+    this.editCatForm = {
+      id: String(cat.id),
+      codigo: cat.codigo || '',
+      nombre: cat.nombre || '',
+      tipo: cat.tipo || 'Gasto'
+    };
+    this.showEditCatModal = true;
+  }
+
+  saveEditCat() {
+    if (this.savingEditCat || !this.editCatForm.nombre.trim()) return;
+    this.savingEditCat = true;
+    this.dataService.actualizarCategoria({
+      id: this.editCatForm.id,
+      idcliente: this.ids,
+      idcreador: this.tenantId,
+      codigo: this.editCatForm.codigo.trim() || null,
+      nombre: this.editCatForm.nombre.trim(),
+      tipo: this.editCatForm.tipo
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditCat = false;
+        if (resp?.ok) {
+          this.showEditCatModal = false;
+          this.getCategoriesByTipo();
+          this.getmovimientos();
+          this.showNotification('Categoría actualizada correctamente', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar la categoría', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditCat = false;
+        this.showNotification('Error al actualizar categoría', 'error');
+      }
+    });
+  }
+
+  // 3. Edit Document
+  showEditDocModal = false;
+  savingEditDoc = false;
+  editDocForm = { id: '', nombre: '', status: 1 };
+
+  openEditDocModal(doc: any) {
+    this.editDocForm = {
+      id: String(doc.id),
+      nombre: doc.nombre || '',
+      status: Number(doc.status) || 1
+    };
+    this.showEditDocModal = true;
+  }
+
+  saveEditDoc() {
+    if (this.savingEditDoc || !this.editDocForm.nombre.trim()) return;
+    this.savingEditDoc = true;
+    this.dataService.actualizarDocumento({
+      id: this.editDocForm.id,
+      idcliente: this.ids,
+      nombre: this.editDocForm.nombre.trim(),
+      status: Number(this.editDocForm.status)
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditDoc = false;
+        if (resp?.ok) {
+          this.showEditDocModal = false;
+          this.documentos();
+          this.showNotification('Documento actualizado correctamente', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar el documento', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditDoc = false;
+        this.showNotification('Error al actualizar documento', 'error');
+      }
+    });
+  }
+
+  // 4. Edit / Delete Invoice (CxC)
+  showEditInvoiceModal = false;
+  savingEditInvoice = false;
+  editInvoiceForm = {
+    id: '',
+    cliente_final: '',
+    concepto: '',
+    fecha_emision: '',
+    fecha_vencimiento: '',
+    subtotal: 0,
+    iva_porcentaje: 0,
+    estado: 'Pendiente',
+    fecha_pago: ''
+  };
+
+  openEditInvoiceModal(f: Invoice) {
+    this.editInvoiceForm = {
+      id: f.id,
+      cliente_final: f.cliente_final || '',
+      concepto: f.concepto || '',
+      fecha_emision: (f.fecha_emision || '').slice(0, 10),
+      fecha_vencimiento: (f.fecha_vencimiento || '').slice(0, 10),
+      subtotal: Number(f.subtotal) || 0,
+      iva_porcentaje: Number(f.iva_porcentaje) || 0,
+      estado: f.estado || 'Pendiente',
+      fecha_pago: (f.fecha_pago || '').slice(0, 10)
+    };
+    this.showEditInvoiceModal = true;
+  }
+
+  saveEditInvoice() {
+    if (this.savingEditInvoice || !this.editInvoiceForm.cliente_final.trim() || !this.editInvoiceForm.concepto.trim()) return;
+    this.savingEditInvoice = true;
+    this.dataService.actualizarFactura({
+      ...this.editInvoiceForm,
+      subtotal: Number(this.editInvoiceForm.subtotal),
+      iva_porcentaje: Number(this.editInvoiceForm.iva_porcentaje)
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditInvoice = false;
+        if (resp?.ok) {
+          this.showEditInvoiceModal = false;
+          this.getFacturas();
+          this.showNotification('Factura actualizada correctamente', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar la factura', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditInvoice = false;
+        this.showNotification('Error al actualizar factura', 'error');
+      }
+    });
+  }
+
+  eliminarFactura(f: Invoice) {
+    if (!confirm(`¿Eliminar la factura de ${f.cliente_final}?`)) return;
+    this.dataService.eliminarFactura({ id: f.id }).subscribe({
+      next: (resp) => {
+        if (resp?.ok) {
+          this.getFacturas();
+          this.showNotification('Factura eliminada', 'success');
+        }
+      },
+      error: () => this.showNotification('Error al eliminar factura', 'error')
+    });
+  }
+
+  // 5. Edit CxP
+  showEditCxpModal = false;
+  savingEditCxp = false;
+  editCxpForm = {
+    id: '',
+    proveedor: '',
+    factura: '',
+    fecha_emision: '',
+    fecha_vencimiento: '',
+    monto: 0,
+    pagado: 0,
+    estado: 'Pendiente',
+    observacion: ''
+  };
+
+  openEditCxpModal(p: Payable) {
+    this.editCxpForm = {
+      id: p.id,
+      proveedor: p.proveedor || '',
+      factura: p.factura || '',
+      fecha_emision: (p.fecha_emision || '').slice(0, 10),
+      fecha_vencimiento: (p.fecha_vencimiento || '').slice(0, 10),
+      monto: Number(p.monto) || 0,
+      pagado: Number(p.pagado) || 0,
+      estado: p.estado || 'Pendiente',
+      observacion: p.observacion || ''
+    };
+    this.showEditCxpModal = true;
+  }
+
+  saveEditCxp() {
+    if (this.savingEditCxp || !this.editCxpForm.proveedor.trim()) return;
+    this.savingEditCxp = true;
+    this.dataService.actualizarCxp({
+      ...this.editCxpForm,
+      monto: Number(this.editCxpForm.monto),
+      pagado: Number(this.editCxpForm.pagado)
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditCxp = false;
+        if (resp?.ok) {
+          this.showEditCxpModal = false;
+          this.getCxp();
+          this.showNotification('Cuenta por pagar actualizada', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar CxP', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditCxp = false;
+        this.showNotification('Error al actualizar CxP', 'error');
+      }
+    });
+  }
+
+  // 6. Edit Fixed Asset
+  showEditAssetModal = false;
+  savingEditAsset = false;
+  editAssetForm = {
+    id: '',
+    codigo: '',
+    descripcion: '',
+    fecha_adquisicion: '',
+    costo: 0,
+    valor_residual: 0,
+    vida_util: 5,
+    meses_transcurridos: 0,
+    estado: 'En uso'
+  };
+
+  openEditAssetModal(a: FixedAsset) {
+    this.editAssetForm = {
+      id: a.id,
+      codigo: a.codigo || '',
+      descripcion: a.descripcion || '',
+      fecha_adquisicion: (a.fecha_adquisicion || '').slice(0, 10),
+      costo: Number(a.costo) || 0,
+      valor_residual: Number(a.valor_residual) || 0,
+      vida_util: Number(a.vida_util) || 5,
+      meses_transcurridos: Number(a.meses_transcurridos) || 0,
+      estado: a.estado || 'En uso'
+    };
+    this.showEditAssetModal = true;
+  }
+
+  saveEditAsset() {
+    if (this.savingEditAsset || !this.editAssetForm.descripcion.trim()) return;
+    this.savingEditAsset = true;
+    this.dataService.actualizarActivoFijo({
+      ...this.editAssetForm,
+      costo: Number(this.editAssetForm.costo),
+      valor_residual: Number(this.editAssetForm.valor_residual),
+      vida_util: Number(this.editAssetForm.vida_util),
+      meses_transcurridos: Number(this.editAssetForm.meses_transcurridos)
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditAsset = false;
+        if (resp?.ok) {
+          this.showEditAssetModal = false;
+          this.getActivosFijos();
+          this.showNotification('Activo fijo actualizado', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar el activo', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditAsset = false;
+        this.showNotification('Error al actualizar activo fijo', 'error');
+      }
+    });
+  }
+
+  // 7. Edit / Delete Employee
+  showEditEmpModal = false;
+  savingEditEmp = false;
+  editEmpForm = { id: '', nombre: '', apellido: '', cargo: '', salario_base: 0, fecha_ingreso: '', estado: 'Activo' };
+
+  openEditEmpModal(e: Employee) {
+    this.editEmpForm = {
+      id: e.id,
+      nombre: e.nombre || '',
+      apellido: e.apellido || '',
+      cargo: e.cargo || '',
+      salario_base: Number(e.salario_base) || 0,
+      fecha_ingreso: (e.fecha_ingreso || '').slice(0, 10),
+      estado: e.estado || 'Activo'
+    };
+    this.showEditEmpModal = true;
+  }
+
+  saveEditEmp() {
+    if (this.savingEditEmp || !this.editEmpForm.nombre.trim() || !this.editEmpForm.apellido.trim()) return;
+    this.savingEditEmp = true;
+    this.dataService.actualizarEmpleado({
+      ...this.editEmpForm,
+      salario_base: Number(this.editEmpForm.salario_base)
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditEmp = false;
+        if (resp?.ok) {
+          this.showEditEmpModal = false;
+          this.getEmpleados();
+          this.showNotification('Empleado actualizado correctamente', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar el empleado', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditEmp = false;
+        this.showNotification('Error al actualizar empleado', 'error');
+      }
+    });
+  }
+
+  eliminarEmpleado(e: Employee) {
+    if (!confirm(`¿Eliminar al empleado ${e.nombre} ${e.apellido} y sus pagos de nómina?`)) return;
+    this.dataService.eliminarEmpleado({ id: e.id }).subscribe({
+      next: (resp) => {
+        if (resp?.ok) {
+          this.getEmpleados();
+          this.getPagosNomina();
+          this.showNotification('Empleado eliminado', 'success');
+        }
+      },
+      error: () => this.showNotification('Error al eliminar empleado', 'error')
+    });
+  }
+
+  // 8. Edit / Delete Payroll Payment
+  showEditPayModal = false;
+  savingEditPay = false;
+  editPayForm = {
+    id: '',
+    idempleado: '',
+    periodo_inicio: '',
+    periodo_fin: '',
+    salario_bruto: 0,
+    deducciones: 0,
+    fecha_pago: ''
+  };
+
+  openEditPayModal(p: PayrollPayment) {
+    this.editPayForm = {
+      id: p.id,
+      idempleado: String(p.idempleado),
+      periodo_inicio: (p.periodo_inicio || '').slice(0, 10),
+      periodo_fin: (p.periodo_fin || '').slice(0, 10),
+      salario_bruto: Number(p.salario_bruto) || 0,
+      deducciones: Number(p.deducciones) || 0,
+      fecha_pago: (p.fecha_pago || '').slice(0, 10)
+    };
+    this.showEditPayModal = true;
+  }
+
+  saveEditPay() {
+    if (this.savingEditPay) return;
+    this.savingEditPay = true;
+    this.dataService.actualizarPagoNomina({
+      ...this.editPayForm,
+      salario_bruto: Number(this.editPayForm.salario_bruto),
+      deducciones: Number(this.editPayForm.deducciones)
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditPay = false;
+        if (resp?.ok) {
+          this.showEditPayModal = false;
+          this.getPagosNomina();
+          this.getmovimientos();
+          this.showNotification('Pago de nómina actualizado', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar el pago', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditPay = false;
+        this.showNotification('Error al actualizar pago de nómina', 'error');
+      }
+    });
+  }
+
+  eliminarPagoNomina(p: PayrollPayment) {
+    if (!confirm(`¿Eliminar este pago de nómina de ${p.nombre} ${p.apellido}?`)) return;
+    this.dataService.eliminarPagoNomina({ id: p.id }).subscribe({
+      next: (resp) => {
+        if (resp?.ok) {
+          this.getPagosNomina();
+          this.getmovimientos();
+          this.showNotification('Pago de nómina eliminado', 'success');
+        }
+      },
+      error: () => this.showNotification('Error al eliminar pago de nómina', 'error')
+    });
+  }
+
+  // 9. Edit Tax Declaration
+  showEditTaxDeclModal = false;
+  savingEditTaxDecl = false;
+  editTaxDeclForm = {
+    id: '',
+    fecha: '',
+    tipo_impuesto: '',
+    periodo_declarado: '',
+    base_imponible: 0,
+    monto_declarado: 0,
+    monto_pagado: 0,
+    fecha_pago: '',
+    referencia: '',
+    banco: '',
+    estado: 'Pendiente',
+    observacion: ''
+  };
+
+  openEditTaxDeclModal(d: TaxDeclaration) {
+    this.editTaxDeclForm = {
+      id: d.id,
+      fecha: (d.fecha || '').slice(0, 10),
+      tipo_impuesto: d.tipo_impuesto || '',
+      periodo_declarado: d.periodo_declarado || '',
+      base_imponible: Number(d.base_imponible) || 0,
+      monto_declarado: Number(d.monto_declarado) || 0,
+      monto_pagado: Number(d.monto_pagado) || 0,
+      fecha_pago: (d.fecha_pago || '').slice(0, 10),
+      referencia: d.referencia || '',
+      banco: d.banco || '',
+      estado: d.estado || 'Pendiente',
+      observacion: d.observacion || ''
+    };
+    this.showEditTaxDeclModal = true;
+  }
+
+  saveEditTaxDecl() {
+    if (this.savingEditTaxDecl || !this.editTaxDeclForm.tipo_impuesto.trim()) return;
+    this.savingEditTaxDecl = true;
+    this.dataService.actualizarDeclaracionImpuesto({
+      ...this.editTaxDeclForm,
+      base_imponible: Number(this.editTaxDeclForm.base_imponible),
+      monto_declarado: Number(this.editTaxDeclForm.monto_declarado),
+      monto_pagado: Number(this.editTaxDeclForm.monto_pagado)
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditTaxDecl = false;
+        if (resp?.ok) {
+          this.showEditTaxDeclModal = false;
+          this.getDeclaracionesImpuestos();
+          this.showNotification('Declaración fiscal actualizada', 'success');
+        } else {
+          this.showNotification('No se pudo actualizar la declaración', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditTaxDecl = false;
+        this.showNotification('Error al actualizar declaración fiscal', 'error');
       }
     });
   }

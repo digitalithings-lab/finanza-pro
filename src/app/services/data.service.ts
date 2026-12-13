@@ -34,10 +34,11 @@ export interface Document {
 export interface Transaction {
   id: string;
   clientId: string;
+  idcategoria?: string;
   date: string;
   description: string;
   category: string;  // nombre de la categoría personalizada
-  tipo: 'Ingreso' | 'Gasto' | 'Activo' | 'Pasivo';  // tipo derivado de la categoría
+  tipo: 'Ingreso' | 'Gasto' | 'Activo' | 'Pasivo' | 'Costo' | 'Patrimonio';  // tipo derivado de la categoría
   amount: number;
 }
 
@@ -231,6 +232,10 @@ export class DataService {
     return this.http.post<any>(`${this.url}deletecliente`, data);
   }
 
+  actualizarCliente(data: any) {
+    return this.http.post<any>(`${this.url}updatecliente`, data);
+  }
+
 
 
     getclients(data:any){
@@ -306,12 +311,24 @@ export class DataService {
         return this.http.post<any>(this.url + 'deletecategoria', data);
       }
 
+      actualizarCategoria(data: any) {
+        return this.http.post<any>(this.url + 'updatecategoria', data);
+      }
+
       eliminarDocumento(data: { id: string | number; idcliente?: string | null }) {
         return this.http.post<any>(this.url + 'deletedocumento', data);
       }
 
+      actualizarDocumento(data: any) {
+        return this.http.post<any>(this.url + 'updatedocumento', data);
+      }
+
       eliminarUsuario(data: { id: string | number }) {
         return this.http.post<any>(this.url + 'deleteusuario', data);
+      }
+
+      actualizarUsuario(data: any) {
+        return this.http.post<any>(this.url + 'updateusuario', data);
       }
 
       desasignarCliente(data: { idcliente: string | number; idpersonal: string | number }) {
@@ -375,6 +392,14 @@ export class DataService {
         return this.http.post<any>(this.url + 'facturas/anular', data);
       }
 
+      actualizarFactura(data: any) {
+        return this.http.post<any>(this.url + 'facturas/actualizar', data);
+      }
+
+      eliminarFactura(data: { id: string | number }) {
+        return this.http.post<any>(this.url + 'facturas/eliminar', data);
+      }
+
       exportFacturaPDF(data: any) {
         return this.http.post(this.url + 'facturas/pdf', data, { responseType: 'blob' });
       }
@@ -392,12 +417,28 @@ export class DataService {
         return this.http.post<any>(this.url + 'empleados/estado', data);
       }
 
+      actualizarEmpleado(data: any) {
+        return this.http.post<any>(this.url + 'empleados/actualizar', data);
+      }
+
+      eliminarEmpleado(data: { id: string | number }) {
+        return this.http.post<any>(this.url + 'empleados/eliminar', data);
+      }
+
       registrarPagoNomina(data: any) {
         return this.http.post<any>(this.url + 'nomina/pagos', data);
       }
 
       getPagosNomina(data: any) {
         return this.http.post<any>(this.url + 'nomina/getpagos', data);
+      }
+
+      actualizarPagoNomina(data: any) {
+        return this.http.post<any>(this.url + 'nomina/pagos/actualizar', data);
+      }
+
+      eliminarPagoNomina(data: { id: string | number }) {
+        return this.http.post<any>(this.url + 'nomina/pagos/eliminar', data);
       }
 
       // Impuestos
@@ -426,6 +467,10 @@ export class DataService {
         return this.http.post<any>(this.url + 'pagarcxp', data);
       }
 
+      actualizarCxp(data: any) {
+        return this.http.post<any>(this.url + 'actualizarcxp', data);
+      }
+
       eliminarCxp(data: any) {
         return this.http.post<any>(this.url + 'eliminarcxp', data);
       }
@@ -437,6 +482,10 @@ export class DataService {
 
       crearActivoFijo(data: any) {
         return this.http.post<any>(this.url + 'crearactivofijo', data);
+      }
+
+      actualizarActivoFijo(data: any) {
+        return this.http.post<any>(this.url + 'actualizaractivofijo', data);
       }
 
       eliminarActivoFijo(data: any) {
@@ -454,6 +503,10 @@ export class DataService {
 
       pagarDeclaracionImpuesto(data: any) {
         return this.http.post<any>(this.url + 'pagardeclaracionimpuesto', data);
+      }
+
+      actualizarDeclaracionImpuesto(data: any) {
+        return this.http.post<any>(this.url + 'actualizardeclaracionimpuesto', data);
       }
 
       eliminarDeclaracionImpuesto(data: any) {

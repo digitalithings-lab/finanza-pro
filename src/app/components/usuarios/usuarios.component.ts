@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { LucideAngularModule, Search, Plus, Trash2, X, UserCog, CheckCircle, Eye, EyeOff } from 'lucide-angular';
+import { LucideAngularModule, Search, Plus, Trash2, X, UserCog, CheckCircle, Eye, EyeOff, Pencil } from 'lucide-angular';
 import { DataService } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
 
@@ -48,6 +48,17 @@ export class UsuariosComponent implements OnInit {
   readonly CheckCircle = CheckCircle;
   readonly Eye = Eye;
   readonly EyeOff = EyeOff;
+  readonly Pencil = Pencil;
+
+  showEditModal = false;
+  savingEdit = false;
+  editModel = {
+    id: '',
+    nombre: '',
+    apellido: '',
+    usuario: '',
+    password: ''
+  };
 
   get filteredUsuarios(): Usuario[] {
     if (!this.searchTerm) return this.usuarios;
@@ -138,6 +149,49 @@ export class UsuariosComponent implements OnInit {
       error: (err) => {
         this.saving = false;
         this.showNotification(err?.error?.mensaje || 'Error de conexión al crear el administrador', 'error');
+      }
+    });
+  }
+
+  openEditUsuario(u: Usuario) {
+    this.editModel = {
+      id: String(u.id),
+      nombre: u.nombre || '',
+      apellido: u.apellido || '',
+      usuario: u.usuario || '',
+      password: ''
+    };
+    this.showEditModal = true;
+  }
+
+  closeEditUsuario() {
+    if (this.savingEdit) return;
+    this.showEditModal = false;
+  }
+
+  saveEditUsuario() {
+    if (this.savingEdit || !this.editModel.nombre.trim() || !this.editModel.apellido.trim() || !this.editModel.usuario.trim()) return;
+    this.savingEdit = true;
+    this.dataService.actualizarUsuario({
+      id: this.editModel.id,
+      nombre: this.editModel.nombre.trim(),
+      apellido: this.editModel.apellido.trim(),
+      usuario: this.editModel.usuario.trim(),
+      password: this.editModel.password.trim() || undefined
+    }).subscribe({
+      next: (resp) => {
+        this.savingEdit = false;
+        if (resp?.success || resp?.ok) {
+          this.showEditModal = false;
+          this.showNotification('Administrador actualizado correctamente', 'success');
+          this.getUsuarios();
+        } else {
+          this.showNotification(resp?.mensaje || 'Error al actualizar administrador', 'error');
+        }
+      },
+      error: () => {
+        this.savingEdit = false;
+        this.showNotification('Error de conexión al actualizar administrador', 'error');
       }
     });
   }

@@ -11,14 +11,24 @@
       </div>
     </div>
 
-    <button
-      type="button"
-      (click)="openExcelModal()"
-      class="px-4 py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-all shadow-sm shrink-0"
-    >
-      <lucide-icon [img]="FileSpreadsheet" class="w-4 h-4"></lucide-icon>
-      <span>Importar Excel con IA</span>
-    </button>
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        (click)="openEditClientModal()"
+        class="px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-navy-800 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 hover:bg-gray-50 dark:hover:bg-slate-800 transition-all shadow-sm"
+      >
+        <lucide-icon [img]="Pencil" class="w-3.5 h-3.5"></lucide-icon>
+        <span>Editar Cliente</span>
+      </button>
+      <button
+        type="button"
+        (click)="openExcelModal()"
+        class="px-4 py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-all shadow-sm"
+      >
+        <lucide-icon [img]="FileSpreadsheet" class="w-4 h-4"></lucide-icon>
+        <span>Importar Excel con IA</span>
+      </button>
+    </div>
   </div>
 
   <!-- Proceso Contable -->
@@ -64,7 +74,25 @@
         </ng-container>
       </div>
     </div>
-    <p class="text-xs text-gray-400 dark:text-slate-400 mt-3">{{ procesoContable?.nota || PROCESO_ETAPAS[procesoEtapaIndex].descripcion }}</p>
+    <div *ngIf="!editingProcesoNota" class="flex items-center justify-between gap-2 mt-3">
+      <p class="text-xs text-gray-400 dark:text-slate-400">{{ procesoContable?.nota || PROCESO_ETAPAS[procesoEtapaIndex].descripcion }}</p>
+      <button type="button" (click)="startEditProcesoNota()" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 flex items-center gap-1">
+        <lucide-icon [img]="Pencil" class="w-3 h-3"></lucide-icon> Editar nota
+      </button>
+    </div>
+    <div *ngIf="editingProcesoNota" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mt-3">
+      <input type="text" [(ngModel)]="procesoNotaDraft" placeholder="Escribe una nota o estado del período..."
+        (keyup.enter)="saveProcesoNota()" (keyup.escape)="cancelEditProcesoNota()"
+        class="flex-1 px-3 py-1.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+      <div class="flex items-center gap-1.5">
+        <button type="button" (click)="saveProcesoNota()" [disabled]="savingProcesoNota" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-40">
+          {{ savingProcesoNota ? 'Guardando...' : 'Guardar' }}
+        </button>
+        <button type="button" (click)="cancelEditProcesoNota()" class="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-300 text-xs font-bold">
+          Cancelar
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Tabs Navigation -->
@@ -622,10 +650,13 @@
               </button>
             </div>
             <div class="flex flex-col gap-1">
-              <button (click)="descargar(doc)" class="p-2 text-gray-300 dark:text-slate-500 hover:text-navy-800 dark:hover:text-slate-100 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
+              <button (click)="descargar(doc)" title="Descargar" class="p-2 text-gray-300 dark:text-slate-500 hover:text-navy-800 dark:hover:text-slate-100 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
                 <lucide-icon [img]="Download" class="w-4 h-4"></lucide-icon>
               </button>
-              <button (click)="deleteDocument(doc.id)" class="p-2 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
+              <button (click)="openEditDocModal(doc)" title="Editar documento" class="p-2 text-gray-300 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
+                <lucide-icon [img]="Pencil" class="w-4 h-4"></lucide-icon>
+              </button>
+              <button (click)="deleteDocument(doc.id)" title="Eliminar" class="p-2 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
                 <lucide-icon [img]="Trash2" class="w-4 h-4"></lucide-icon>
               </button>
             </div>
@@ -667,10 +698,13 @@
               </button>
             </div>
             <div class="flex flex-col gap-1">
-              <button (click)="descargar(doc)" class="p-2 text-gray-300 dark:text-slate-500 hover:text-navy-800 dark:hover:text-slate-100 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
+              <button (click)="descargar(doc)" title="Descargar" class="p-2 text-gray-300 dark:text-slate-500 hover:text-navy-800 dark:hover:text-slate-100 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
                 <lucide-icon [img]="Download" class="w-4 h-4"></lucide-icon>
               </button>
-              <button (click)="deleteDocument(doc.id)" class="p-2 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
+              <button (click)="openEditDocModal(doc)" title="Editar documento" class="p-2 text-gray-300 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
+                <lucide-icon [img]="Pencil" class="w-4 h-4"></lucide-icon>
+              </button>
+              <button (click)="deleteDocument(doc.id)" title="Eliminar" class="p-2 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 rounded-lg group-hover:bg-gray-50 dark:group-hover:bg-slate-800">
                 <lucide-icon [img]="Trash2" class="w-4 h-4"></lucide-icon>
               </button>
             </div>
@@ -895,10 +929,17 @@
                 <input [(ngModel)]="newDescription" type="text" placeholder="Ej. Pago Proveedor X"
                   class="w-full px-4 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all">
               </div>
-              <div>
-                <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Monto ($)</label>
-                <input [(ngModel)]="newAmount" type="number" min="0"
-                  class="w-full px-4 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all">
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Fecha</label>
+                  <input [(ngModel)]="newDate" type="date"
+                    class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all">
+                </div>
+                <div>
+                  <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Monto ($)</label>
+                  <input [(ngModel)]="newAmount" type="number" min="0" step="0.01"
+                    class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all">
+                </div>
               </div>
 
               <div *ngIf="newCategorySelected" class="flex items-center gap-2 px-3 py-2 rounded-xl"
@@ -965,8 +1006,11 @@
         <div class="lg:col-span-2">
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
             <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h3 class="font-bold text-navy-800 dark:text-slate-100">Libro Diario — Movimientos</h3>
-              <div class="relative w-full sm:w-64">
+              <div>
+                <h3 class="font-bold text-navy-800 dark:text-slate-100">Libro Diario — Movimientos</h3>
+                <p class="text-[11px] text-gray-400 dark:text-slate-400">Haz doble clic en cualquier fila o presiona <strong>Editar</strong> para modificar fecha, descripción, categoría, tipo o monto en línea.</p>
+              </div>
+              <div class="relative w-full sm:w-64 shrink-0">
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
                 </div>
@@ -978,50 +1022,109 @@
                 >
               </div>
             </div>
-            <div class="overflow-auto max-h-[55vh]">
+            <div class="overflow-auto max-h-[58vh]">
               <table class="w-full text-left text-sm">
                 <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800">
                   <tr class="text-gray-400 dark:text-slate-400 font-bold border-b border-gray-100 dark:border-slate-800">
-                    <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Fecha</th>
-                    <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Descripción</th>
-                    <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Categoría</th>
-                    <th class="px-6 py-3 uppercase tracking-wider text-[10px]">Tipo</th>
-                    <th class="px-6 py-3 uppercase tracking-wider text-[10px] text-right">Monto</th>
+                    <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Fecha</th>
+                    <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Descripción</th>
+                    <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Categoría</th>
+                    <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Tipo</th>
+                    <th class="px-4 py-3 uppercase tracking-wider text-[10px] text-right">Monto</th>
+                    <th class="px-4 py-3 uppercase tracking-wider text-[10px] text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
-                  <tr *ngFor="let t of filteredTransactions" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
-                    <td class="px-6 py-4 text-gray-400 dark:text-slate-400 text-xs">{{ t.date | date }}</td>
-                    <td class="px-6 py-4 font-semibold text-navy-800 dark:text-slate-100">{{ t.description }}</td>
-                    <td class="px-6 py-4 text-gray-600 dark:text-slate-300">{{ t.category }}</td>
-                    <td class="px-6 py-4">
-                      <span class="px-2 py-0.5 rounded text-[10px] font-bold"
-                        [ngClass]="{
-                          'bg-green-50 text-green-600 dark:bg-emerald-500/15 dark:text-emerald-400': t.tipo === 'Ingreso',
-                          'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400':     t.tipo === 'Gasto',
-                          'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400':   t.tipo === 'Activo',
-                          'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400':t.tipo === 'Pasivo'
-                        }">{{ t.tipo }}</span>
-                    </td>
-                    <td class="px-6 py-4 text-right font-bold">
-                      <div class="flex items-center justify-end gap-3">
+                  <tr *ngFor="let t of filteredTransactions"
+                      (dblclick)="inlineEditTxId !== t.id && startInlineEditTx(t)"
+                      [ngClass]="inlineEditTxId === t.id ? 'bg-indigo-50/60 dark:bg-indigo-950/30' : 'hover:bg-gray-50 dark:hover:bg-slate-800/50'"
+                      class="transition-colors">
+
+                    <!-- MODO LECTURA -->
+                    <ng-container *ngIf="inlineEditTxId !== t.id">
+                      <td class="px-4 py-3.5 text-gray-400 dark:text-slate-400 text-xs whitespace-nowrap">{{ t.date | date }}</td>
+                      <td class="px-4 py-3.5 font-semibold text-navy-800 dark:text-slate-100">{{ t.description }}</td>
+                      <td class="px-4 py-3.5 text-gray-600 dark:text-slate-300 text-xs">{{ t.category }}</td>
+                      <td class="px-4 py-3.5">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                          [ngClass]="{
+                            'bg-green-50 text-green-600 dark:bg-emerald-500/15 dark:text-emerald-400': t.tipo === 'Ingreso',
+                            'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400':     t.tipo === 'Gasto',
+                            'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400': t.tipo === 'Costo',
+                            'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400':   t.tipo === 'Activo',
+                            'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400': t.tipo === 'Pasivo',
+                            'bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400': t.tipo === 'Patrimonio'
+                          }">{{ t.tipo }}</span>
+                      </td>
+                      <td class="px-4 py-3.5 text-right font-bold whitespace-nowrap">
                         <span [ngClass]="{
-                          'text-green-600 dark:text-emerald-400': t.tipo === 'Ingreso' || t.tipo === 'Activo',
-                          'text-red-600 dark:text-red-400':   t.tipo === 'Gasto'   || t.tipo === 'Pasivo'
+                          'text-green-600 dark:text-emerald-400': t.tipo === 'Ingreso' || t.tipo === 'Activo' || t.tipo === 'Patrimonio',
+                          'text-red-600 dark:text-red-400':   t.tipo === 'Gasto' || t.tipo === 'Costo' || t.tipo === 'Pasivo'
                         }">
-                          {{ (t.tipo === 'Gasto' || t.tipo === 'Pasivo') ? '-' : '+' }}${{ t.amount | number }}
+                          {{ (t.tipo === 'Gasto' || t.tipo === 'Costo' || t.tipo === 'Pasivo') ? '-' : '+' }}${{ t.amount | number:'1.2-2' }}
                         </span>
-                        <button type="button" (click)="openEditTxModal(t)" class="px-2 py-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 rounded hover:opacity-80 transition-colors">
-                          Editar
-                        </button>
-                        <button type="button" (click)="deleteEntry(t.id)" class="p-1 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 transition-colors">
-                          <lucide-icon [img]="Trash2" class="w-3.5 h-3.5"></lucide-icon>
-                        </button>
-                      </div>
-                    </td>
+                      </td>
+                      <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5">
+                          <button type="button" (click)="startInlineEditTx(t)" title="Editar en línea"
+                            class="px-2.5 py-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors inline-flex items-center gap-1">
+                            <lucide-icon [img]="Pencil" class="w-3 h-3"></lucide-icon> Editar
+                          </button>
+                          <button type="button" (click)="deleteEntry(t.id)" title="Eliminar"
+                            class="p-1.5 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/15 transition-colors">
+                            <lucide-icon [img]="Trash2" class="w-3.5 h-3.5"></lucide-icon>
+                          </button>
+                        </div>
+                      </td>
+                    </ng-container>
+
+                    <!-- MODO EDICIÓN EN LÍNEA -->
+                    <ng-container *ngIf="inlineEditTxId === t.id">
+                      <td class="px-2 py-2.5">
+                        <input type="date" [(ngModel)]="inlineEditTx.fecha" (keyup.enter)="saveInlineEditTx()" (keyup.escape)="cancelInlineEditTx()"
+                          class="w-32 px-2 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-500/50 rounded-lg text-xs text-navy-800 dark:text-slate-100" />
+                      </td>
+                      <td class="px-2 py-2.5">
+                        <input type="text" [(ngModel)]="inlineEditTx.descripcion" (keyup.enter)="saveInlineEditTx()" (keyup.escape)="cancelInlineEditTx()"
+                          class="w-full min-w-[160px] px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-500/50 rounded-lg text-xs font-semibold text-navy-800 dark:text-slate-100" />
+                      </td>
+                      <td class="px-2 py-2.5">
+                        <select [(ngModel)]="inlineEditTx.idcategoria" (ngModelChange)="onInlineTxCategoryChange()"
+                          class="w-full min-w-[140px] px-2 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-500/50 rounded-lg text-xs text-navy-800 dark:text-slate-100">
+                          <option *ngFor="let c of usableCategoriesList" [value]="c.id">{{ c.nombre }}</option>
+                        </select>
+                      </td>
+                      <td class="px-2 py-2.5">
+                        <select [(ngModel)]="inlineEditTx.tipo"
+                          class="w-28 px-2 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-500/50 rounded-lg text-xs font-bold text-navy-800 dark:text-slate-100">
+                          <option value="Ingreso">Ingreso</option>
+                          <option value="Costo">Costo</option>
+                          <option value="Gasto">Gasto</option>
+                          <option value="Activo">Activo</option>
+                          <option value="Pasivo">Pasivo</option>
+                          <option value="Patrimonio">Patrimonio</option>
+                        </select>
+                      </td>
+                      <td class="px-2 py-2.5">
+                        <input type="number" step="0.01" [(ngModel)]="inlineEditTx.monto" (keyup.enter)="saveInlineEditTx()" (keyup.escape)="cancelInlineEditTx()"
+                          class="w-28 px-2 py-1.5 bg-white dark:bg-slate-800 border border-indigo-300 dark:border-indigo-500/50 rounded-lg text-xs font-bold text-right text-navy-800 dark:text-slate-100" />
+                      </td>
+                      <td class="px-2 py-2.5 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1">
+                          <button type="button" (click)="saveInlineEditTx()" [disabled]="savingInlineTx"
+                            class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 disabled:opacity-40 inline-flex items-center gap-1">
+                            <lucide-icon [img]="Check" class="w-3.5 h-3.5"></lucide-icon> {{ savingInlineTx ? '...' : 'Guardar' }}
+                          </button>
+                          <button type="button" (click)="cancelInlineEditTx()" [disabled]="savingInlineTx"
+                            class="p-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700">
+                            <lucide-icon [img]="X" class="w-3.5 h-3.5"></lucide-icon>
+                          </button>
+                        </div>
+                      </td>
+                    </ng-container>
                   </tr>
                   <tr *ngIf="transactions.length === 0">
-                    <td colspan="5" class="px-6 py-12 text-center text-gray-400 dark:text-slate-500 italic">No hay movimientos registrados.</td>
+                    <td colspan="6" class="px-6 py-12 text-center text-gray-400 dark:text-slate-500 italic">No hay movimientos registrados.</td>
                   </tr>
                 </tbody>
               </table>
@@ -1462,13 +1565,23 @@
                         {{ cat.tipo }}
                       </span>
                     </td>
-                    <td class="px-6 py-4 text-right">
-                      <button
-                        (click)="deleteCategory(cat.id)"
-                        class="p-1.5 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors"
-                      >
-                        <lucide-icon [img]="Trash2" class="w-4 h-4"></lucide-icon>
-                      </button>
+                    <td class="px-6 py-4 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          (click)="openEditCatModal(cat)"
+                          class="px-2.5 py-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-colors"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          (click)="deleteCategory(cat.id)"
+                          class="p-1.5 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors"
+                        >
+                          <lucide-icon [img]="Trash2" class="w-4 h-4"></lucide-icon>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                   <tr *ngIf="!datas || datas.length === 0">
@@ -1646,12 +1759,16 @@
                         }">{{ f.estado }}</span>
                     </td>
                     <td class="px-4 py-3 text-right whitespace-nowrap">
+                      <button (click)="openEditInvoiceModal(f)"
+                        class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline mr-2.5">Editar</button>
                       <button (click)="descargarFacturaPDF(f)"
-                        class="text-xs font-semibold text-gray-500 dark:text-slate-400 hover:text-navy-800 dark:hover:text-slate-100 mr-3">PDF</button>
+                        class="text-xs font-semibold text-gray-500 dark:text-slate-400 hover:text-navy-800 dark:hover:text-slate-100 mr-2.5">PDF</button>
                       <button *ngIf="f.estado === 'Pendiente' || f.estado === 'Vencida'" (click)="marcarFacturaPagada(f)"
-                        class="text-xs font-semibold text-green-600 dark:text-emerald-400 hover:text-green-800 dark:hover:text-emerald-300 mr-3">Marcar Pagada</button>
+                        class="text-xs font-semibold text-green-600 dark:text-emerald-400 hover:text-green-800 dark:hover:text-emerald-300 mr-2.5">Pagar</button>
                       <button *ngIf="f.estado !== 'Anulada'" (click)="anularFactura(f)"
-                        class="text-xs font-semibold text-gray-400 dark:text-slate-400 hover:text-red-500 dark:hover:text-red-400">Anular</button>
+                        class="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline mr-2.5">Anular</button>
+                      <button (click)="eliminarFactura(f)"
+                        class="text-xs font-semibold text-gray-400 dark:text-slate-400 hover:text-red-500 dark:hover:text-red-400">Eliminar</button>
                     </td>
                   </tr>
                   <tr *ngIf="invoices.length === 0">
@@ -1744,10 +1861,12 @@
                       <span class="px-2 py-0.5 rounded text-[10px] font-bold"
                         [ngClass]="e.estado === 'Activo' ? 'bg-green-50 text-green-600 dark:bg-emerald-500/15 dark:text-emerald-400' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'">{{ e.estado }}</span>
                     </td>
-                    <td class="px-4 py-3 text-right">
-                      <button (click)="cambiarEstadoEmpleado(e)" class="text-xs font-semibold text-gray-400 dark:text-slate-400 hover:text-navy-800 dark:hover:text-slate-100">
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                      <button (click)="openEditEmpModal(e)" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline mr-3">Editar</button>
+                      <button (click)="cambiarEstadoEmpleado(e)" class="text-xs font-semibold text-gray-500 dark:text-slate-400 hover:text-navy-800 dark:hover:text-slate-100 mr-3">
                         {{ e.estado === 'Activo' ? 'Desactivar' : 'Activar' }}
                       </button>
+                      <button (click)="eliminarEmpleado(e)" class="text-xs font-semibold text-gray-400 hover:text-red-500">Eliminar</button>
                     </td>
                   </tr>
                   <tr *ngIf="employees.length === 0">
@@ -1848,7 +1967,8 @@
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px] text-right">Deducciones</th>
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px] text-right">Neto</th>
                     <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Fecha Pago</th>
-                    <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Contabilizado</th>
+                    <th class="px-4 py-3 uppercase tracking-wider text-[10px]">Contab.</th>
+                    <th class="px-4 py-3 uppercase tracking-wider text-[10px] text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
@@ -1862,9 +1982,13 @@
                     <td class="px-4 py-3">
                       <lucide-icon *ngIf="p.idmovimiento" [img]="CheckCircle" class="w-4 h-4 text-green-500 dark:text-emerald-400"></lucide-icon>
                     </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                      <button (click)="openEditPayModal(p)" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline mr-2.5">Editar</button>
+                      <button (click)="eliminarPagoNomina(p)" class="text-xs font-semibold text-gray-400 hover:text-red-500">Eliminar</button>
+                    </td>
                   </tr>
                   <tr *ngIf="payrollPayments.length === 0">
-                    <td colspan="7" class="px-6 py-12 text-center text-gray-400 dark:text-slate-500 italic">No hay pagos de nómina registrados.</td>
+                    <td colspan="8" class="px-6 py-12 text-center text-gray-400 dark:text-slate-500 italic">No hay pagos de nómina registrados.</td>
                   </tr>
                 </tbody>
               </table>
@@ -2038,7 +2162,8 @@
                       </span>
                     </td>
                     <td class="px-4 py-3 text-right whitespace-nowrap">
-                      <button *ngIf="d.estado !== 'Pagado'" (click)="pagarDeclaracionImpuesto(d)" class="text-xs font-semibold text-emerald-600 mr-3">Marcar Pagado</button>
+                      <button (click)="openEditTaxDeclModal(d)" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline mr-2.5">Editar</button>
+                      <button *ngIf="d.estado !== 'Pagado'" (click)="pagarDeclaracionImpuesto(d)" class="text-xs font-semibold text-emerald-600 mr-2.5">Pagar</button>
                       <button (click)="eliminarDeclaracionImpuesto(d)" class="text-xs font-semibold text-gray-400 hover:text-red-500">Eliminar</button>
                     </td>
                   </tr>
@@ -2153,7 +2278,8 @@
                         }">{{ p.estado }}</span>
                     </td>
                     <td class="px-4 py-3 text-right whitespace-nowrap">
-                      <button *ngIf="p.estado !== 'Pagada'" (click)="pagarCxp(p)" class="text-xs font-semibold text-emerald-600 mr-3">Marcar Pagada</button>
+                      <button (click)="openEditCxpModal(p)" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline mr-2.5">Editar</button>
+                      <button *ngIf="p.estado !== 'Pagada'" (click)="pagarCxp(p)" class="text-xs font-semibold text-emerald-600 mr-2.5">Pagar</button>
                       <button (click)="eliminarCxp(p)" class="text-xs font-semibold text-gray-400 hover:text-red-500">Eliminar</button>
                     </td>
                   </tr>
@@ -2260,7 +2386,8 @@
                     <td class="px-4 py-3 text-right text-gray-500">${{ a.depreciacion_mensual | number:'1.2-2' }}</td>
                     <td class="px-4 py-3 text-right text-amber-600">${{ a.depreciacion_acumulada | number:'1.2-2' }}</td>
                     <td class="px-4 py-3 text-right font-bold text-emerald-600 dark:text-emerald-400">${{ a.valor_libros | number:'1.2-2' }}</td>
-                    <td class="px-4 py-3 text-right">
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                      <button (click)="openEditAssetModal(a)" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline mr-3">Editar</button>
                       <button (click)="eliminarActivoFijo(a)" class="text-xs font-semibold text-gray-400 hover:text-red-500">Eliminar</button>
                     </td>
                   </tr>
@@ -2824,12 +2951,472 @@
             <option *ngFor="let c of usableCategoriesList" [value]="c.id">[{{ c.tipo }}] {{ c.nombre }}</option>
           </select>
         </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Tipo</label>
+          <select [(ngModel)]="editTxModel.tipo" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs font-bold">
+            <option value="Ingreso">Ingreso</option>
+            <option value="Costo">Costo</option>
+            <option value="Gasto">Gasto</option>
+            <option value="Activo">Activo</option>
+            <option value="Pasivo">Pasivo</option>
+            <option value="Patrimonio">Patrimonio</option>
+          </select>
+        </div>
       </div>
       <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
         <button type="button" (click)="closeEditTxModal()" [disabled]="savingEditTx" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700">Cancelar</button>
         <button type="button" (click)="saveEditTx()" [disabled]="savingEditTx || !editTxModel.descripcion.trim()" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white hover:bg-navy-900 disabled:opacity-40">
           {{ savingEditTx ? 'Guardando...' : 'Guardar Cambios' }}
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Cliente -->
+  <div *ngIf="showEditClientModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditClientModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] overflow-y-auto" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Datos del Cliente</h3>
+        <button type="button" (click)="showEditClientModal = false" class="p-2 rounded-xl text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Nombre</label>
+            <input type="text" [(ngModel)]="editClientForm.nombre" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Apellido</label>
+            <input type="text" [(ngModel)]="editClientForm.apellido" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Correo</label>
+          <input type="email" [(ngModel)]="editClientForm.correo" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Usuario</label>
+            <input type="text" [(ngModel)]="editClientForm.usuario" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Tipo</label>
+            <select [(ngModel)]="editClientForm.tipo" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+              <option value="natural">Persona Natural</option>
+              <option value="juridica">Persona Jurídica</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Nueva contraseña (opcional)</label>
+          <input type="password" [(ngModel)]="editClientForm.password" placeholder="Dejar vacío para no cambiar" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditClientModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditClient()" [disabled]="savingEditClient" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditClient ? 'Guardando...' : 'Guardar Cambios' }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Categoría -->
+  <div *ngIf="showEditCatModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditCatModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Categoría / Cuenta</h3>
+        <button type="button" (click)="showEditCatModal = false" class="p-2 rounded-xl text-gray-400"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Código</label>
+            <input type="text" [(ngModel)]="editCatForm.codigo" placeholder="1.01" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div class="col-span-2">
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Tipo</label>
+            <select [(ngModel)]="editCatForm.tipo" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+              <option value="Ingreso">Ingreso</option>
+              <option value="Costo">Costo</option>
+              <option value="Gasto">Gasto</option>
+              <option value="Activo">Activo</option>
+              <option value="Pasivo">Pasivo</option>
+              <option value="Patrimonio">Patrimonio</option>
+              <option value="Grupo">Grupo (Encabezado)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Nombre</label>
+          <input type="text" [(ngModel)]="editCatForm.nombre" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditCatModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditCat()" [disabled]="savingEditCat" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditCat ? 'Guardando...' : 'Guardar Cambios' }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Documento -->
+  <div *ngIf="showEditDocModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditDocModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Documento</h3>
+        <button type="button" (click)="showEditDocModal = false" class="p-2 rounded-xl text-gray-400"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Nombre del archivo</label>
+          <input type="text" [(ngModel)]="editDocForm.nombre" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Estado</label>
+          <select [(ngModel)]="editDocForm.status" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+            <option [ngValue]="1">Pendiente / No analizado</option>
+            <option [ngValue]="2">Analizado / En revisión</option>
+            <option [ngValue]="3">Procesado / Contabilizado</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditDocModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditDoc()" [disabled]="savingEditDoc" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditDoc ? 'Guardando...' : 'Guardar Cambios' }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Factura (CxC) -->
+  <div *ngIf="showEditInvoiceModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditInvoiceModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] overflow-y-auto" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Factura (CxC)</h3>
+        <button type="button" (click)="showEditInvoiceModal = false" class="p-2 rounded-xl text-gray-400"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Cliente Final</label>
+          <input type="text" [(ngModel)]="editInvoiceForm.cliente_final" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Concepto</label>
+          <input type="text" [(ngModel)]="editInvoiceForm.concepto" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Emisión</label>
+            <input type="date" [(ngModel)]="editInvoiceForm.fecha_emision" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Vencimiento</label>
+            <input type="date" [(ngModel)]="editInvoiceForm.fecha_vencimiento" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Subtotal ($)</label>
+            <input type="number" step="0.01" [(ngModel)]="editInvoiceForm.subtotal" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">% IVA / ITBMS</label>
+            <input type="number" step="0.01" [(ngModel)]="editInvoiceForm.iva_porcentaje" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Estado</label>
+            <select [(ngModel)]="editInvoiceForm.estado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+              <option value="Pendiente">Pendiente</option>
+              <option value="Pagada">Pagada</option>
+              <option value="Vencida">Vencida</option>
+              <option value="Anulada">Anulada</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Fecha Pago</label>
+            <input type="date" [(ngModel)]="editInvoiceForm.fecha_pago" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditInvoiceModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditInvoice()" [disabled]="savingEditInvoice" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditInvoice ? 'Guardando...' : 'Guardar Cambios' }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar CxP -->
+  <div *ngIf="showEditCxpModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditCxpModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] overflow-y-auto" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Cuenta por Pagar</h3>
+        <button type="button" (click)="showEditCxpModal = false" class="p-2 rounded-xl text-gray-400"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Proveedor</label>
+            <input type="text" [(ngModel)]="editCxpForm.proveedor" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">N.° Factura</label>
+            <input type="text" [(ngModel)]="editCxpForm.factura" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Emisión</label>
+            <input type="date" [(ngModel)]="editCxpForm.fecha_emision" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Vencimiento</label>
+            <input type="date" [(ngModel)]="editCxpForm.fecha_vencimiento" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Monto</label>
+            <input type="number" step="0.01" [(ngModel)]="editCxpForm.monto" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Pagado</label>
+            <input type="number" step="0.01" [(ngModel)]="editCxpForm.pagado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Estado</label>
+            <select [(ngModel)]="editCxpForm.estado" class="w-full px-2 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+              <option value="Pendiente">Pendiente</option>
+              <option value="Pagada">Pagada</option>
+              <option value="Vencida">Vencida</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Observación</label>
+          <input type="text" [(ngModel)]="editCxpForm.observacion" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditCxpModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditCxp()" [disabled]="savingEditCxp" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditCxp ? 'Guardando...' : 'Guardar Cambios' }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Activo Fijo -->
+  <div *ngIf="showEditAssetModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditAssetModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] overflow-y-auto" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Activo Fijo</h3>
+        <button type="button" (click)="showEditAssetModal = false" class="p-2 rounded-xl text-gray-400"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Código</label>
+            <input type="text" [(ngModel)]="editAssetForm.codigo" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Fecha Adquisición</label>
+            <input type="date" [(ngModel)]="editAssetForm.fecha_adquisicion" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Descripción</label>
+          <input type="text" [(ngModel)]="editAssetForm.descripcion" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Costo ($)</label>
+            <input type="number" step="0.01" [(ngModel)]="editAssetForm.costo" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Valor Residual ($)</label>
+            <input type="number" step="0.01" [(ngModel)]="editAssetForm.valor_residual" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Vida (años)</label>
+            <input type="number" [(ngModel)]="editAssetForm.vida_util" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Meses Dep.</label>
+            <input type="number" [(ngModel)]="editAssetForm.meses_transcurridos" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Estado</label>
+            <select [(ngModel)]="editAssetForm.estado" class="w-full px-2 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+              <option value="En uso">En uso</option>
+              <option value="Depreciado">Depreciado</option>
+              <option value="Baja">Baja</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditAssetModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditAsset()" [disabled]="savingEditAsset" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditAsset ? 'Guardando...' : 'Guardar Cambios' }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Empleado -->
+  <div *ngIf="showEditEmpModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditEmpModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Empleado</h3>
+        <button type="button" (click)="showEditEmpModal = false" class="p-2 rounded-xl text-gray-400"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Nombre</label>
+            <input type="text" [(ngModel)]="editEmpForm.nombre" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Apellido</label>
+            <input type="text" [(ngModel)]="editEmpForm.apellido" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Cargo</label>
+          <input type="text" [(ngModel)]="editEmpForm.cargo" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Salario Base</label>
+            <input type="number" step="0.01" [(ngModel)]="editEmpForm.salario_base" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Ingreso</label>
+            <input type="date" [(ngModel)]="editEmpForm.fecha_ingreso" class="w-full px-2 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Estado</label>
+            <select [(ngModel)]="editEmpForm.estado" class="w-full px-2 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+              <option value="Activo">Activo</option>
+              <option value="Inactivo">Inactivo</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditEmpModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditEmp()" [disabled]="savingEditEmp" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditEmp ? 'Guardando...' : 'Guardar Cambios' }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Pago de Nómina -->
+  <div *ngIf="showEditPayModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditPayModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Pago de Nómina</h3>
+        <button type="button" (click)="showEditPayModal = false" class="p-2 rounded-xl text-gray-400"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Empleado</label>
+          <select [(ngModel)]="editPayForm.idempleado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+            <option *ngFor="let e of employees" [value]="e.id">{{ e.nombre }} {{ e.apellido }}</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Periodo Inicio</label>
+            <input type="date" [(ngModel)]="editPayForm.periodo_inicio" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Periodo Fin</label>
+            <input type="date" [(ngModel)]="editPayForm.periodo_fin" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Bruto ($)</label>
+            <input type="number" step="0.01" [(ngModel)]="editPayForm.salario_bruto" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Deducciones</label>
+            <input type="number" step="0.01" [(ngModel)]="editPayForm.deducciones" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Fecha Pago</label>
+            <input type="date" [(ngModel)]="editPayForm.fecha_pago" class="w-full px-2 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditPayModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditPay()" [disabled]="savingEditPay" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditPay ? 'Guardando...' : 'Guardar Cambios' }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Editar Declaración Fiscal -->
+  <div *ngIf="showEditTaxDeclModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4" (click)="showEditTaxDeclModal = false">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] overflow-y-auto" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar Declaración Fiscal</h3>
+        <button type="button" (click)="showEditTaxDeclModal = false" class="p-2 rounded-xl text-gray-400"><lucide-icon [img]="X" class="w-4 h-4"></lucide-icon></button>
+      </div>
+      <div class="p-6 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Impuesto</label>
+            <input type="text" [(ngModel)]="editTaxDeclForm.tipo_impuesto" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Periodo</label>
+            <input type="text" [(ngModel)]="editTaxDeclForm.periodo_declarado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Base ($)</label>
+            <input type="number" step="0.01" [(ngModel)]="editTaxDeclForm.base_imponible" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Declarado</label>
+            <input type="number" step="0.01" [(ngModel)]="editTaxDeclForm.monto_declarado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Pagado</label>
+            <input type="number" step="0.01" [(ngModel)]="editTaxDeclForm.monto_pagado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Fecha</label>
+            <input type="date" [(ngModel)]="editTaxDeclForm.fecha" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Estado</label>
+            <select [(ngModel)]="editTaxDeclForm.estado" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+              <option value="Pendiente">Pendiente</option>
+              <option value="Pagado">Pagado</option>
+              <option value="En trámite">En trámite</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Referencia / Boleta</label>
+            <input type="text" [(ngModel)]="editTaxDeclForm.referencia" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Banco</label>
+            <input type="text" [(ngModel)]="editTaxDeclForm.banco" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Observación</label>
+          <input type="text" [(ngModel)]="editTaxDeclForm.observacion" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="showEditTaxDeclModal = false" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500">Cancelar</button>
+        <button type="button" (click)="saveEditTaxDecl()" [disabled]="savingEditTaxDecl" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white">{{ savingEditTaxDecl ? 'Guardando...' : 'Guardar Cambios' }}</button>
       </div>
     </div>
   </div>
