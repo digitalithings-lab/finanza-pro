@@ -266,47 +266,10 @@ export class ExcelAiService {
   analyzeWorkbooks(
     workbooks: ParsedExcelWorkbook[],
     existingCategories: AiCategoryOption[],
-    clientContext: { idcliente: string; nombre: string }
+    _clientContext: { idcliente: string; nombre: string }
   ): Observable<ExcelAnalysisResult> {
     const localResult = this.analyzeLocally(workbooks, existingCategories);
-
-    const payload = {
-      idcliente: clientContext.idcliente,
-      clienteNombre: clientContext.nombre,
-      categorias: existingCategories,
-      archivos: workbooks.map(wb => ({
-        fileName: wb.fileName,
-        sheets: wb.sheets.map(s => ({
-          sheetName: s.sheetName,
-          headers: s.headers,
-          totalRows: s.totalRawRows,
-          rows: s.rows.slice(0, 120)
-        }))
-      }))
-    };
-
-    return this.http.post<any>(`${this.url}ai/analyze-excel`, payload).pipe(
-      timeout(8000),
-      map((resp) => {
-        if (resp?.ok && resp?.data && Array.isArray(resp.data.movements)) {
-          return {
-            summary: resp.data.summary || localResult.summary,
-            source: 'ai-backend' as const,
-            warnings: resp.data.warnings || localResult.warnings,
-            sheetDetections: localResult.sheetDetections,
-            movements: resp.data.movements,
-            categories: resp.data.categories || localResult.categories,
-            invoices: resp.data.invoices || localResult.invoices,
-            payables: resp.data.payables || localResult.payables,
-            fixedAssets: resp.data.fixedAssets || localResult.fixedAssets,
-            employees: resp.data.employees || localResult.employees,
-            taxes: resp.data.taxes || localResult.taxes
-          };
-        }
-        return localResult;
-      }),
-      catchError(() => of(localResult))
-    );
+    return of(localResult);
   }
 
   // ==================== PARSING HELPERS ====================

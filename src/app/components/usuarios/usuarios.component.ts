@@ -142,6 +142,27 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
+  deleteUsuario(u: Usuario) {
+    if (u.es_master) {
+      this.showNotification('No se puede eliminar al administrador maestro.', 'error');
+      return;
+    }
+    if (!confirm(`¿Eliminar al administrador ${u.nombre} ${u.apellido}?`)) return;
+    this.dataService.eliminarUsuario({ id: u.id }).subscribe({
+      next: (resp) => {
+        if (resp?.success || resp?.ok) {
+          this.usuarios = this.usuarios.filter(x => x.id !== u.id);
+          this.showNotification('Administrador eliminado correctamente', 'success');
+        } else {
+          this.showNotification(resp?.mensaje || 'No se pudo eliminar el administrador', 'error');
+        }
+      },
+      error: (err) => {
+        this.showNotification(err?.error?.mensaje || 'Error al eliminar el administrador', 'error');
+      }
+    });
+  }
+
   private showNotification(message: string, type: 'success' | 'error' = 'success') {
     this.notification = message;
     this.notificationType = type;

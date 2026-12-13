@@ -1,55 +1,121 @@
 <div class="fade-in space-y-6">
-  <div>
-    <h1 class="text-2xl sm:text-3xl font-bold text-navy-800 dark:text-slate-100">Reportes</h1>
-    <p class="text-sm sm:text-base text-gray-500 dark:text-slate-400 mt-1">Exporta los estados financieros de un cliente en PDF o Excel.</p>
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-bold text-navy-800 dark:text-slate-100">Centro de Reportes</h1>
+      <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400 mt-1">
+        Genera informes financieros corporativos en PDF o Excel listos para presentar a clientes y gerencia.
+      </p>
+    </div>
+    <a *ngIf="selectedClientId" [routerLink]="['/dashboard/clients', selectedClientId]"
+      class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-navy-800 dark:bg-darkbtn text-white text-xs font-bold hover:bg-navy-900 transition-all shadow-sm shrink-0">
+      <span>Abrir Expediente del Cliente</span>
+      <lucide-icon [img]="ArrowRight" class="w-4 h-4"></lucide-icon>
+    </a>
   </div>
 
-  <div class="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-    <div class="sm:col-span-1">
-      <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Cliente</label>
-      <select [(ngModel)]="selectedClientId" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all">
-        <option *ngFor="let c of clients" [ngValue]="c.id">{{ c.nombre }} {{ c.apellido }}</option>
-      </select>
-      <p *ngIf="clients.length === 0" class="text-xs text-gray-400 dark:text-slate-500 italic mt-1">No hay clientes asignados.</p>
+  <!-- Filtros y Presets de Fecha -->
+  <div class="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+      <div>
+        <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Cliente</label>
+        <select [(ngModel)]="selectedClientId" class="w-full px-3 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <option *ngFor="let c of clients" [ngValue]="c.id">{{ c.nombre }} {{ c.apellido }}</option>
+        </select>
+        <p *ngIf="clients.length === 0" class="text-xs text-gray-400 italic mt-1">No hay clientes asignados.</p>
+      </div>
+      <div>
+        <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Desde</label>
+        <input [(ngModel)]="fechaInicio" type="date" class="w-full px-3 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+      </div>
+      <div>
+        <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Hasta</label>
+        <input [(ngModel)]="fechaFin" type="date" class="w-full px-3 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+      </div>
     </div>
-    <div>
-      <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Desde</label>
-      <input [(ngModel)]="fechaInicio" type="date" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all">
-    </div>
-    <div>
-      <label class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-widest block mb-1">Hasta</label>
-      <input [(ngModel)]="fechaFin" type="date" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all">
+
+    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 dark:border-slate-800">
+      <span class="text-[10px] font-bold uppercase text-gray-400 mr-1">Período rápido:</span>
+      <button type="button" (click)="applyDatePreset('mes')" class="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-xs font-bold text-navy-800 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-700">Este mes</button>
+      <button type="button" (click)="applyDatePreset('mes_anterior')" class="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-xs font-bold text-navy-800 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-700">Mes anterior</button>
+      <button type="button" (click)="applyDatePreset('trimestre')" class="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-xs font-bold text-navy-800 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-700">Últimos 3 meses</button>
+      <button type="button" (click)="applyDatePreset('anio')" class="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 text-xs font-bold text-navy-800 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-700">Año completo</button>
     </div>
   </div>
 
+  <!-- Live Snapshot del Cliente Seleccionado -->
+  <div *ngIf="selectedClient && selectedClient.ingresos !== undefined" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+      <p class="text-[10px] font-bold uppercase text-gray-400">Ingresos</p>
+      <p class="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400">${{ selectedClient.ingresos | number:'1.2-2' }}</p>
+    </div>
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+      <p class="text-[10px] font-bold uppercase text-gray-400">Egresos</p>
+      <p class="text-lg sm:text-xl font-black text-red-500">${{ selectedClient.egresos | number:'1.2-2' }}</p>
+    </div>
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+      <p class="text-[10px] font-bold uppercase text-gray-400">Utilidad Neta</p>
+      <p class="text-lg sm:text-xl font-black" [ngClass]="selectedClient.utilidad >= 0 ? 'text-navy-800 dark:text-slate-100' : 'text-red-500'">
+        {{ selectedClient.utilidad >= 0 ? '+' : '' }}${{ selectedClient.utilidad | number:'1.2-2' }}
+      </p>
+    </div>
+    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+      <p class="text-[10px] font-bold uppercase text-gray-400">Movimientos / CxC</p>
+      <p class="text-base sm:text-lg font-black text-navy-800 dark:text-slate-100">
+        {{ selectedClient.movCount }} mov · ${{ selectedClient.cxcPendiente | number:'1.0-0' }}
+      </p>
+    </div>
+  </div>
+
+  <!-- Tarjetas de Reportes -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-    <div *ngFor="let card of reportCards" class="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-gray-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:shadow-md transition-all group">
-      <div class="flex items-center gap-3.5 sm:gap-4 min-w-0">
-        <div class="h-11 w-11 sm:h-12 sm:w-12 shrink-0 bg-gray-50 dark:bg-slate-800 rounded-xl flex items-center justify-center group-hover:bg-navy-800 dark:group-hover:bg-darkbtn transition-colors">
-          <lucide-icon [img]="FileText" class="w-6 h-6 text-gray-400 dark:text-slate-400 group-hover:text-white transition-colors"></lucide-icon>
+    <div *ngFor="let card of reportCards" class="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-gray-100 dark:border-slate-800 flex flex-col justify-between gap-4 hover:shadow-md transition-all">
+      <div class="flex items-start gap-4">
+        <div class="h-12 w-12 shrink-0 bg-navy-800/5 dark:bg-slate-800 rounded-xl flex items-center justify-center text-navy-800 dark:text-brand-400">
+          <lucide-icon [img]="FileText" class="w-6 h-6"></lucide-icon>
         </div>
-        <div class="min-w-0">
-          <p class="font-bold text-navy-800 dark:text-slate-100 truncate">{{ card.name }}</p>
-          <p class="text-[11px] sm:text-xs text-gray-400 dark:text-slate-400 uppercase tracking-widest font-bold mt-1 truncate" *ngIf="card.needsDateRange">{{ fechaInicio }} a {{ fechaFin }}</p>
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="font-bold text-base text-navy-800 dark:text-slate-100">{{ card.name }}</p>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">{{ card.badge }}</span>
+          </div>
+          <p class="text-xs text-gray-500 dark:text-slate-400 leading-relaxed">{{ card.description }}</p>
+          <p class="text-[11px] text-brand-600 dark:text-brand-400 font-bold pt-1" *ngIf="card.needsDateRange">
+            Rango aplicado: {{ fechaInicio }} al {{ fechaFin }}
+          </p>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 w-full sm:w-auto">
-        <button (click)="exportPDF(card)" class="flex-1 sm:flex-initial justify-center px-3 py-2 text-xs font-bold text-gray-600 dark:text-slate-300 border border-gray-100 dark:border-slate-700 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5">
-          <lucide-icon [img]="Download" class="w-3.5 h-3.5"></lucide-icon>
-          PDF
+      <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-gray-100 dark:border-slate-800">
+        <button
+          type="button"
+          (click)="exportPDF(card)"
+          [disabled]="downloadingKey !== null || !selectedClientId"
+          class="justify-center px-4 py-2.5 text-xs font-bold text-navy-800 dark:text-slate-100 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 rounded-xl transition-all flex items-center gap-2 disabled:opacity-40"
+        >
+          <span *ngIf="downloadingKey === card.key + '-pdf'" class="w-3.5 h-3.5 border-2 border-navy-800 dark:border-white border-t-transparent rounded-full animate-spin"></span>
+          <lucide-icon *ngIf="downloadingKey !== card.key + '-pdf'" [img]="Download" class="w-4 h-4"></lucide-icon>
+          <span>{{ downloadingKey === card.key + '-pdf' ? 'Generando...' : 'Descargar PDF' }}</span>
         </button>
-        <button (click)="exportExcel(card)" class="flex-1 sm:flex-initial justify-center px-3 py-2 text-xs font-bold text-white bg-navy-800 dark:bg-darkbtn rounded-xl hover:bg-navy-900 dark:hover:bg-darkbtn-hover transition-all flex items-center gap-1.5">
-          <lucide-icon [img]="Download" class="w-3.5 h-3.5"></lucide-icon>
-          Excel
+        <button
+          type="button"
+          (click)="exportExcel(card)"
+          [disabled]="downloadingKey !== null || !selectedClientId"
+          class="justify-center px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all flex items-center gap-2 disabled:opacity-40"
+        >
+          <span *ngIf="downloadingKey === card.key + '-xlsx'" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+          <lucide-icon *ngIf="downloadingKey !== card.key + '-xlsx'" [img]="FileSpreadsheet" class="w-4 h-4"></lucide-icon>
+          <span>{{ downloadingKey === card.key + '-xlsx' ? 'Generando...' : 'Descargar Excel' }}</span>
         </button>
       </div>
     </div>
   </div>
 
   <!-- Notification Toast -->
-  <div *ngIf="notification" class="fixed bottom-8 right-8 z-[100] px-6 py-4 bg-navy-800 dark:bg-slate-800 dark:border dark:border-slate-700 text-white rounded-2xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-bottom-4 duration-300">
-    <lucide-icon [img]="Clock" class="w-5 h-5 text-blue-400"></lucide-icon>
-    <span class="text-sm font-semibold">{{ notification }}</span>
+  <div *ngIf="notification"
+    class="fixed bottom-20 md:bottom-8 right-4 md:right-8 z-[100] px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 text-white"
+    [ngClass]="notificationType === 'success' ? 'bg-navy-800 dark:bg-slate-800 border border-slate-700' : 'bg-red-600'">
+    <lucide-icon [img]="notificationType === 'success' ? CheckCircle : Clock" class="w-5 h-5 text-emerald-400 shrink-0"></lucide-icon>
+    <span class="text-xs sm:text-sm font-semibold">{{ notification }}</span>
   </div>
 </div>

@@ -210,11 +210,58 @@
     </header>
 
     <!-- Scrollable content area -->
-    <div class="flex-1 overflow-y-auto bg-[#fafafa] dark:bg-slate-950 p-4 sm:p-6 lg:p-8 transition-colors duration-200">
-      <div class="max-w-7xl mx-auto h-full">
+    <div class="flex-1 overflow-y-auto bg-[#fafafa] dark:bg-slate-950 p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8 transition-colors duration-200">
+      <div class="max-w-7xl mx-auto">
         <router-outlet></router-outlet>
       </div>
     </div>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-gray-100 dark:border-slate-800 px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+      <a
+        routerLink="/dashboard"
+        [routerLinkActiveOptions]="{exact: true}"
+        routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
+        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+      >
+        <lucide-icon [img]="LayoutDashboard" class="w-5 h-5"></lucide-icon>
+        <span>Resumen</span>
+      </a>
+      <a
+        routerLink="/dashboard/clients"
+        routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
+        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+      >
+        <lucide-icon [img]="Users" class="w-5 h-5"></lucide-icon>
+        <span>Clientes</span>
+      </a>
+      <a
+        routerLink="/dashboard/reports"
+        routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
+        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+      >
+        <lucide-icon [img]="FileText" class="w-5 h-5"></lucide-icon>
+        <span>Reportes</span>
+      </a>
+      <a
+        *ngIf="!hasRole"
+        routerLink="/dashboard/personal"
+        routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
+        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+      >
+        <lucide-icon [img]="UserCog" class="w-5 h-5"></lucide-icon>
+        <span>Personal</span>
+      </a>
+      <a
+        *ngIf="isMaster"
+        routerLink="/dashboard/usuarios"
+        routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
+        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+      >
+        <lucide-icon [img]="Settings" class="w-5 h-5"></lucide-icon>
+        <span>Admins</span>
+      </a>
+    </nav>
   </main>
 
   <!-- Modal: Configuraciones -->

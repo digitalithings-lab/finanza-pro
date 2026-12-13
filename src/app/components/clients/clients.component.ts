@@ -47,6 +47,14 @@ export class ClientsComponent implements OnInit {
     return !!localStorage.getItem('role');
   }
 
+  get naturalCount(): number {
+    return (this.tabla || []).filter((c: any) => c.tipo === 'natural').length;
+  }
+
+  get juridicaCount(): number {
+    return (this.tabla || []).filter((c: any) => c.tipo === 'juridica').length;
+  }
+
   constructor(private dataService: DataService, private authService: AuthService) {}
 
   ngOnInit() {

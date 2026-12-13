@@ -126,6 +126,9 @@ export class PersonalcomponentComponent implements OnInit {
     if (this.deletingId === id) {
       return;
     }
+    if (!confirm('¿Estás seguro de eliminar este miembro del personal?')) {
+      return;
+    }
 
     this.deletingId = id;
     this.service.deletePersonal({

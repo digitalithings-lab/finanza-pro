@@ -64,7 +64,7 @@
         </ng-container>
       </div>
     </div>
-    <p class="text-xs text-gray-400 dark:text-slate-400 mt-3">{{ procesoContable?.nota || PROCESO_ETAPAS[procesoEtapaIndex]?.descripcion }}</p>
+    <p class="text-xs text-gray-400 dark:text-slate-400 mt-3">{{ procesoContable?.nota || PROCESO_ETAPAS[procesoEtapaIndex].descripcion }}</p>
   </div>
 
   <!-- Tabs Navigation -->
@@ -527,6 +527,7 @@
                 <th class="px-4 py-3">Categoría Actual</th>
                 <th class="px-4 py-3">Tipo</th>
                 <th class="px-4 py-3 text-right">Monto</th>
+                <th class="px-4 py-3 text-right">Acción</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
@@ -536,9 +537,15 @@
                 <td class="px-4 py-2.5 text-amber-600 dark:text-amber-400 font-semibold">{{ t.category }}</td>
                 <td class="px-4 py-2.5">{{ t.tipo }}</td>
                 <td class="px-4 py-2.5 text-right font-bold">${{ t.amount | number:'1.2-2' }}</td>
+                <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                  <button type="button" (click)="openEditTxModal(t)"
+                    class="px-2.5 py-1 rounded-lg bg-navy-800/10 dark:bg-brand-500/20 text-navy-800 dark:text-brand-300 text-[11px] font-bold hover:opacity-80">
+                    Reclasificar
+                  </button>
+                </td>
               </tr>
               <tr *ngIf="filteredPendingTransactions.length === 0">
-                <td colspan="5" class="px-6 py-10 text-center text-emerald-600 dark:text-emerald-400 font-semibold">
+                <td colspan="6" class="px-6 py-10 text-center text-emerald-600 dark:text-emerald-400 font-semibold">
                   Excelente: no hay movimientos pendientes de clasificación.
                 </td>
               </tr>
@@ -1004,7 +1011,10 @@
                         }">
                           {{ (t.tipo === 'Gasto' || t.tipo === 'Pasivo') ? '-' : '+' }}${{ t.amount | number }}
                         </span>
-                        <button (click)="deleteEntry(t.id)" class="p-1 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 transition-colors">
+                        <button type="button" (click)="openEditTxModal(t)" class="px-2 py-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 rounded hover:opacity-80 transition-colors">
+                          Editar
+                        </button>
+                        <button type="button" (click)="deleteEntry(t.id)" class="p-1 text-gray-300 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 transition-colors">
                           <lucide-icon [img]="Trash2" class="w-3.5 h-3.5"></lucide-icon>
                         </button>
                       </div>
@@ -2781,10 +2791,53 @@
     </div>
   </div>
 
+  <!-- Modal Editar / Reclasificar Movimiento -->
+  <div *ngIf="showEditTxModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-navy-800/60 dark:bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+        <div>
+          <h3 class="text-base font-bold text-navy-800 dark:text-slate-100">Editar / Reclasificar Movimiento</h3>
+          <p class="text-xs text-gray-400">Actualiza categoría, fecha, descripción o monto</p>
+        </div>
+        <button type="button" (click)="closeEditTxModal()" class="p-2 rounded-xl text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800">
+          <lucide-icon [img]="X" class="w-4 h-4"></lucide-icon>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Fecha</label>
+            <input type="date" [(ngModel)]="editTxModel.fecha" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Monto</label>
+            <input type="number" step="0.01" [(ngModel)]="editTxModel.monto" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs font-bold" />
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Descripción</label>
+          <input type="text" [(ngModel)]="editTxModel.descripcion" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs" />
+        </div>
+        <div>
+          <label class="text-[10px] font-bold uppercase text-gray-400 block mb-1">Categoría</label>
+          <select [(ngModel)]="editTxModel.idcategoria" (ngModelChange)="onEditTxCategoryChange()" class="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-navy-800 dark:text-slate-100 rounded-xl text-xs">
+            <option *ngFor="let c of usableCategoriesList" [value]="c.id">[{{ c.tipo }}] {{ c.nombre }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40">
+        <button type="button" (click)="closeEditTxModal()" [disabled]="savingEditTx" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-700">Cancelar</button>
+        <button type="button" (click)="saveEditTx()" [disabled]="savingEditTx || !editTxModel.descripcion.trim()" class="px-5 py-2 rounded-xl text-xs font-bold bg-navy-800 dark:bg-darkbtn text-white hover:bg-navy-900 disabled:opacity-40">
+          {{ savingEditTx ? 'Guardando...' : 'Guardar Cambios' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div
     *ngIf="notification"
-    class="fixed bottom-8 right-8 z-[100] px-5 py-4 rounded-2xl shadow-2xl flex items-center gap-3 transition-all"
+    class="fixed bottom-20 md:bottom-8 right-4 md:right-8 z-[100] px-5 py-4 rounded-2xl shadow-2xl flex items-center gap-3 transition-all"
     [ngClass]="notificationType === 'success' ? 'bg-navy-800 dark:bg-slate-800 dark:border dark:border-slate-700 text-white' : 'bg-red-500 dark:bg-red-600 text-white'"
   >
     <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"

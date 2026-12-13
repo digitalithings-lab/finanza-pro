@@ -498,7 +498,25 @@ public data:any
   }
 
   deleteCategory(id: string) {
-    this.dataService.deleteCategory(id);
+    if (!confirm('¿Estás seguro de eliminar esta categoría?')) return;
+    this.dataService.eliminarCategoria({
+      id,
+      idcliente: this.ids,
+      idcreador: this.tenantId
+    }).subscribe({
+      next: (resp) => {
+        if (resp?.ok) {
+          this.datas = (this.datas || []).filter((c: any) => String(c.id) !== String(id));
+          this.count = this.datas.length;
+          this.showNotification('Categoría eliminada correctamente', 'success');
+        } else {
+          this.showNotification(resp?.message || 'No se pudo eliminar la categoría', 'error');
+        }
+      },
+      error: (err) => {
+        this.showNotification(err?.error?.message || 'No se pudo eliminar la categoría', 'error');
+      }
+    });
   }
 public count:any
 public filter:any
@@ -536,7 +554,18 @@ public datas:any
  
 
   deleteDocument(id: string) {
-    this.dataService.deleteDocument(id);
+    if (!confirm('¿Estás seguro de eliminar este documento?')) return;
+    this.dataService.eliminarDocumento({ id, idcliente: this.ids }).subscribe({
+      next: (resp) => {
+        if (resp?.ok) {
+          this.data = (this.data || []).filter((d: any) => String(d.id) !== String(id));
+          this.showNotification('Documento eliminado correctamente', 'success');
+        } else {
+          this.showNotification('No se pudo eliminar el documento', 'error');
+        }
+      },
+      error: () => this.showNotification('Error al eliminar el documento', 'error')
+    });
   }
 
   get pendingAiDocuments(): any[] {
@@ -895,8 +924,95 @@ public datas:any
     });
   }
 
+  // Edit / Reclassify Movement Modal
+  showEditTxModal = false;
+  savingEditTx = false;
+  editTxModel = {
+    id: '',
+    fecha: '',
+    descripcion: '',
+    monto: 0,
+    idcategoria: '' as any,
+    tipo: 'Gasto'
+  };
+
+  get usableCategoriesList(): any[] {
+    return (this.datas || []).filter((c: any) => c.tipo !== 'Grupo');
+  }
+
+  openEditTxModal(t: Transaction) {
+    const matchedCat = this.usableCategoriesList.find(
+      (c: any) => String(c.nombre || '').toLowerCase() === String(t.category || '').toLowerCase()
+    );
+    this.editTxModel = {
+      id: t.id,
+      fecha: (t.date || '').slice(0, 10),
+      descripcion: t.description || '',
+      monto: Number(t.amount) || 0,
+      idcategoria: matchedCat ? matchedCat.id : (this.usableCategoriesList[0]?.id ?? ''),
+      tipo: matchedCat ? matchedCat.tipo : (t.tipo || 'Gasto')
+    };
+    this.showEditTxModal = true;
+  }
+
+  onEditTxCategoryChange() {
+    const cat = this.usableCategoriesList.find((c: any) => String(c.id) === String(this.editTxModel.idcategoria));
+    if (cat) this.editTxModel.tipo = cat.tipo;
+  }
+
+  closeEditTxModal() {
+    if (this.savingEditTx) return;
+    this.showEditTxModal = false;
+  }
+
+  saveEditTx() {
+    if (this.savingEditTx || !this.editTxModel.descripcion.trim() || !this.editTxModel.idcategoria) return;
+    this.savingEditTx = true;
+    const cat = this.usableCategoriesList.find((c: any) => String(c.id) === String(this.editTxModel.idcategoria));
+    this.dataService.actualizarMovimiento({
+      id: this.editTxModel.id,
+      idcliente: this.ids,
+      idcreador: this.tenantId,
+      descripcion: this.editTxModel.descripcion.trim(),
+      monto: Number(this.editTxModel.monto),
+      idcategoria: this.editTxModel.idcategoria,
+      tipo: cat ? cat.tipo : this.editTxModel.tipo,
+      fecha: this.editTxModel.fecha
+    }).subscribe({
+      next: (resp) => {
+        this.savingEditTx = false;
+        if (resp?.ok) {
+          this.showEditTxModal = false;
+          this.getmovimientos();
+          this.showNotification('Movimiento actualizado correctamente', 'success');
+        } else {
+          this.showNotification(resp?.message || 'No se pudo actualizar el movimiento', 'error');
+        }
+      },
+      error: () => {
+        this.savingEditTx = false;
+        this.showNotification('Error al actualizar movimiento', 'error');
+      }
+    });
+  }
+
   deleteEntry(id: string) {
-    this.dataService.deleteTransaction(id);
+    if (!confirm('¿Estás seguro de eliminar este movimiento?')) return;
+    this.dataService.eliminarMovimiento({
+      id,
+      idcliente: this.ids,
+      idcreador: this.tenantId
+    }).subscribe({
+      next: (resp) => {
+        if (resp?.ok) {
+          this.transactions = this.transactions.filter(t => String(t.id) !== String(id));
+          this.showNotification('Movimiento eliminado correctamente', 'success');
+        } else {
+          this.showNotification('No se pudo eliminar el movimiento', 'error');
+        }
+      },
+      error: () => this.showNotification('Error al eliminar movimiento', 'error')
+    });
   }
 
   // Report Methods

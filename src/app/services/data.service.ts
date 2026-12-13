@@ -294,6 +294,34 @@ export class DataService {
         return this.http.post<any>(this.url + 'getmovimientos', data);
       }
 
+      eliminarMovimiento(data: { id: string | number; idcliente?: string | null; idcreador?: string | null }) {
+        return this.http.post<any>(this.url + 'deletemovimiento', data);
+      }
+
+      actualizarMovimiento(data: any) {
+        return this.http.post<any>(this.url + 'updatemovimiento', data);
+      }
+
+      eliminarCategoria(data: { id: string | number; idcliente?: string | null; idcreador?: string | null }) {
+        return this.http.post<any>(this.url + 'deletecategoria', data);
+      }
+
+      eliminarDocumento(data: { id: string | number; idcliente?: string | null }) {
+        return this.http.post<any>(this.url + 'deletedocumento', data);
+      }
+
+      eliminarUsuario(data: { id: string | number }) {
+        return this.http.post<any>(this.url + 'deleteusuario', data);
+      }
+
+      desasignarCliente(data: { idcliente: string | number; idpersonal: string | number }) {
+        return this.http.post<any>(this.url + 'desasignarcliente', data);
+      }
+
+      getResumenDespacho(data: { idcreador: string | null; idpersonal?: string | null }) {
+        return this.http.post<any>(this.url + 'getresumendespacho', data);
+      }
+
       actualizarestado (data:any){
         return this.http.post<any>(
           this.url + 'actualizar',
