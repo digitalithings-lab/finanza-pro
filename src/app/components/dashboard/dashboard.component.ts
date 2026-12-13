@@ -25,7 +25,11 @@ import {
   Check,
   Circle,
   User,
-  Lock
+  Lock,
+  Inbox,
+  Wallet,
+  CalendarClock,
+  ShieldCheck
 } from 'lucide-angular';
 
 @Component({
@@ -86,6 +90,10 @@ export class DashboardComponent implements OnInit {
   readonly Circle = Circle;
   readonly User = User;
   readonly Lock = Lock;
+  readonly Inbox = Inbox;
+  readonly Wallet = Wallet;
+  readonly CalendarClock = CalendarClock;
+  readonly ShieldCheck = ShieldCheck;
 
   constructor(public authService: AuthService) {}
 

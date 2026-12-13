@@ -7,6 +7,9 @@ import { ClientDetailComponent } from './components/client-detail/client-detail.
 import { ReportsComponent } from './components/reports/reports.component';
 import { PersonalcomponentComponent } from './components/personalcomponent/personalcomponent.component';
 import { UsuariosComponent } from './components/usuarios/usuarios.component';
+import { DocumentsInboxComponent } from './components/documents-inbox/documents-inbox.component';
+import { PortfolioLedgerComponent } from './components/portfolio-ledger/portfolio-ledger.component';
+import { AgendaFiscalComponent } from './components/agenda-fiscal/agenda-fiscal.component';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
@@ -17,6 +20,9 @@ export const routes: Routes = [
       { path: '', component: HomeComponent },
       { path: 'clients', component: ClientsComponent },
       { path: 'clients/:id', component: ClientDetailComponent },
+      { path: 'documents', component: DocumentsInboxComponent },
+      { path: 'cartera', component: PortfolioLedgerComponent },
+      { path: 'agenda', component: AgendaFiscalComponent },
       { path: 'reports', component: ReportsComponent },
       { path: 'personal', component: PersonalcomponentComponent },
       { path: 'usuarios', component: UsuariosComponent }

@@ -83,6 +83,42 @@
       </a>
 
       <a
+        routerLink="/dashboard/documents"
+        (click)="onNavClick()"
+        routerLinkActive="bg-gray-50 text-navy-800 dark:bg-slate-800 dark:text-white"
+        [ngClass]="isSidebarOpen ? 'px-3 justify-start' : 'px-0 justify-center'"
+        class="flex items-center gap-3 py-2.5 rounded-xl text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-navy-800 dark:hover:text-slate-100 transition-all duration-200 group"
+        title="Bandeja de Documentos"
+      >
+        <lucide-icon [img]="Inbox" class="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform"></lucide-icon>
+        <span class="font-medium whitespace-nowrap transition-opacity duration-200" [class.hidden]="!isSidebarOpen">Documentos</span>
+      </a>
+
+      <a
+        routerLink="/dashboard/cartera"
+        (click)="onNavClick()"
+        routerLinkActive="bg-gray-50 text-navy-800 dark:bg-slate-800 dark:text-white"
+        [ngClass]="isSidebarOpen ? 'px-3 justify-start' : 'px-0 justify-center'"
+        class="flex items-center gap-3 py-2.5 rounded-xl text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-navy-800 dark:hover:text-slate-100 transition-all duration-200 group"
+        title="Cartera CxC / CxP"
+      >
+        <lucide-icon [img]="Wallet" class="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform"></lucide-icon>
+        <span class="font-medium whitespace-nowrap transition-opacity duration-200" [class.hidden]="!isSidebarOpen">Cartera CxC/CxP</span>
+      </a>
+
+      <a
+        routerLink="/dashboard/agenda"
+        (click)="onNavClick()"
+        routerLinkActive="bg-gray-50 text-navy-800 dark:bg-slate-800 dark:text-white"
+        [ngClass]="isSidebarOpen ? 'px-3 justify-start' : 'px-0 justify-center'"
+        class="flex items-center gap-3 py-2.5 rounded-xl text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-navy-800 dark:hover:text-slate-100 transition-all duration-200 group"
+        title="Agenda Fiscal"
+      >
+        <lucide-icon [img]="CalendarClock" class="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform"></lucide-icon>
+        <span class="font-medium whitespace-nowrap transition-opacity duration-200" [class.hidden]="!isSidebarOpen">Agenda Fiscal</span>
+      </a>
+
+      <a
         routerLink="/dashboard/reports"
         (click)="onNavClick()"
         routerLinkActive="bg-gray-50 text-navy-800 dark:bg-slate-800 dark:text-white"
@@ -93,6 +129,8 @@
         <lucide-icon [img]="FileText" class="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform"></lucide-icon>
         <span class="font-medium whitespace-nowrap transition-opacity duration-200" [class.hidden]="!isSidebarOpen">Reportes</span>
       </a>
+
+      <div *ngIf="!hasRole || isMaster" class="my-2 border-t border-gray-100 dark:border-slate-800"></div>
 
       <a
         *ngIf="!hasRole"
@@ -116,10 +154,24 @@
         class="flex items-center gap-3 py-2.5 rounded-xl text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-navy-800 dark:hover:text-slate-100 transition-all duration-200 group"
         title="Administradores"
       >
-        <lucide-icon [img]="UserCog" class="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform"></lucide-icon>
+        <lucide-icon [img]="ShieldCheck" class="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform"></lucide-icon>
         <span class="font-medium whitespace-nowrap transition-opacity duration-200" [class.hidden]="!isSidebarOpen">Administradores</span>
       </a>
     </nav>
+
+    <!-- Bottom Settings Shortcut -->
+    <div class="p-3 border-t border-gray-100 dark:border-slate-800 shrink-0">
+      <button
+        type="button"
+        (click)="openSettings()"
+        [ngClass]="isSidebarOpen ? 'px-3 justify-start' : 'px-0 justify-center'"
+        class="w-full flex items-center gap-3 py-2.5 rounded-xl text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-navy-800 dark:hover:text-slate-100 transition-all duration-200 group"
+        title="Configuraciones"
+      >
+        <lucide-icon [img]="Settings" class="w-5 h-5 shrink-0 group-hover:rotate-45 transition-transform"></lucide-icon>
+        <span class="font-medium whitespace-nowrap transition-opacity duration-200" [class.hidden]="!isSidebarOpen">Configuraciones</span>
+      </button>
+    </div>
   </aside>
 
   <!-- Main Content -->
@@ -217,12 +269,12 @@
     </div>
 
     <!-- Mobile Bottom Navigation Bar -->
-    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-gray-100 dark:border-slate-800 px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-gray-100 dark:border-slate-800 px-1.5 py-1.5 flex items-center justify-around shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
       <a
         routerLink="/dashboard"
         [routerLinkActiveOptions]="{exact: true}"
         routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
-        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+        class="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[54px]"
       >
         <lucide-icon [img]="LayoutDashboard" class="w-5 h-5"></lucide-icon>
         <span>Resumen</span>
@@ -230,37 +282,35 @@
       <a
         routerLink="/dashboard/clients"
         routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
-        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+        class="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[54px]"
       >
         <lucide-icon [img]="Users" class="w-5 h-5"></lucide-icon>
         <span>Clientes</span>
       </a>
       <a
-        routerLink="/dashboard/reports"
+        routerLink="/dashboard/documents"
         routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
-        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+        class="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[54px]"
       >
-        <lucide-icon [img]="FileText" class="w-5 h-5"></lucide-icon>
-        <span>Reportes</span>
+        <lucide-icon [img]="Inbox" class="w-5 h-5"></lucide-icon>
+        <span>Docs</span>
       </a>
       <a
-        *ngIf="!hasRole"
-        routerLink="/dashboard/personal"
+        routerLink="/dashboard/agenda"
         routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
-        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+        class="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[54px]"
       >
-        <lucide-icon [img]="UserCog" class="w-5 h-5"></lucide-icon>
-        <span>Personal</span>
+        <lucide-icon [img]="CalendarClock" class="w-5 h-5"></lucide-icon>
+        <span>Agenda</span>
       </a>
-      <a
-        *ngIf="isMaster"
-        routerLink="/dashboard/usuarios"
-        routerLinkActive="text-navy-800 dark:text-brand-400 bg-gray-100/80 dark:bg-slate-800"
-        class="flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[60px]"
+      <button
+        type="button"
+        (click)="toggleSidebar()"
+        class="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-xl text-gray-400 dark:text-slate-400 text-[10px] font-bold transition-all min-w-[54px]"
       >
-        <lucide-icon [img]="Settings" class="w-5 h-5"></lucide-icon>
-        <span>Admins</span>
-      </a>
+        <lucide-icon [img]="Menu" class="w-5 h-5"></lucide-icon>
+        <span>Más</span>
+      </button>
     </nav>
   </main>
 

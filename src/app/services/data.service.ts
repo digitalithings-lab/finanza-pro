@@ -339,6 +339,30 @@ export class DataService {
         return this.http.post<any>(this.url + 'getresumendespacho', data);
       }
 
+      getDocumentosDespacho(data: { idcreador: string | null; idpersonal?: string | null }) {
+        return this.http.post<any>(this.url + 'getdocumentosdespacho', data);
+      }
+
+      getCarteraDespacho(data: { idcreador: string | null; idpersonal?: string | null }) {
+        return this.http.post<any>(this.url + 'getcarteradespacho', data);
+      }
+
+      getAgendaDespacho(data: { idcreador: string | null; idpersonal?: string | null }) {
+        return this.http.post<any>(this.url + 'getagendadespacho', data);
+      }
+
+      crearTarea(data: any) {
+        return this.http.post<any>(this.url + 'creartarea', data);
+      }
+
+      actualizarTarea(data: any) {
+        return this.http.post<any>(this.url + 'actualizartarea', data);
+      }
+
+      eliminarTarea(data: { id: string | number }) {
+        return this.http.post<any>(this.url + 'eliminartarea', data);
+      }
+
       actualizarestado (data:any){
         return this.http.post<any>(
           this.url + 'actualizar',
