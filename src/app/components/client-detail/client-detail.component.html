@@ -1058,10 +1058,10 @@
                       </td>
                       <td class="px-4 py-3.5 text-right font-bold whitespace-nowrap">
                         <span [ngClass]="{
-                          'text-green-600 dark:text-emerald-400': t.tipo === 'Ingreso' || t.tipo === 'Activo' || t.tipo === 'Patrimonio',
-                          'text-red-600 dark:text-red-400':   t.tipo === 'Gasto' || t.tipo === 'Costo' || t.tipo === 'Pasivo'
+                          'text-green-600 dark:text-emerald-400': isPositiveCashImpact(t),
+                          'text-red-600 dark:text-red-400': !isPositiveCashImpact(t)
                         }">
-                          {{ (t.tipo === 'Gasto' || t.tipo === 'Costo' || t.tipo === 'Pasivo') ? '-' : '+' }}${{ t.amount | number:'1.2-2' }}
+                          {{ isPositiveCashImpact(t) ? '+' : '-' }}${{ absAmount(t.amount) | number:'1.2-2' }}
                         </span>
                       </td>
                       <td class="px-4 py-3.5 text-right whitespace-nowrap">

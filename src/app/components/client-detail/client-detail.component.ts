@@ -3143,7 +3143,16 @@ public datas:any
   }
 
   get selectedExcelMovements(): ExcelMovementProposal[] {
-    return (this.excelAnalysis?.movements ?? []).filter((m) => m.selected && Number(m.amount) > 0);
+    return (this.excelAnalysis?.movements ?? []).filter((m) => m.selected && Number(m.amount) !== 0);
+  }
+
+  isPositiveCashImpact(t: Transaction): boolean {
+    const isOutflowType = t.tipo === 'Gasto' || t.tipo === 'Costo' || t.tipo === 'Pasivo';
+    return isOutflowType ? Number(t.amount) < 0 : Number(t.amount) >= 0;
+  }
+
+  absAmount(val: number): number {
+    return Math.abs(Number(val) || 0);
   }
 
   get selectedExcelCategories(): ExcelCategoryProposal[] {

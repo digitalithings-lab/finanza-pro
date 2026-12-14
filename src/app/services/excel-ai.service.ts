@@ -771,6 +771,11 @@ export class ExcelAiService {
         .join(' ') || counterparty || catFromSheet || `Movimiento ${idx + 1}`;
 
       const tipo = this.resolveMovementType(groupFromSheet, catFromSheet, fullDesc, direction);
+      const isContraExpense = direction === 'in' && (tipo === 'Gasto' || tipo === 'Costo');
+      const isContraIncome = direction === 'out' && tipo === 'Ingreso';
+      const roundedAmount = Math.round(amount * 100) / 100;
+      const signedAmount = (isContraExpense || isContraIncome) ? -roundedAmount : roundedAmount;
+
       const matchedExisting = this.findMatchingCategory(
         catFromSheet || fullDesc,
         tipo,
@@ -792,6 +797,8 @@ export class ExcelAiService {
       if (isExcluded) reasonParts.push('Movimiento excluido / transferencia interna');
       else if (needsReview) reasonParts.push('Pendiente de clasificación en Excel; IA sugiere categoría');
       else reasonParts.push(`Clasificado desde ${sheet.sheetName}`);
+      if (isContraExpense) reasonParts.push('Reembolso / devolución (descuenta del gasto neto)');
+      else if (isContraIncome) reasonParts.push('Devolución / nota de crédito (descuenta del ingreso neto)');
       if (isDerivedJournal) reasonParts.push('Asiento derivado');
 
       out.push({
@@ -804,7 +811,7 @@ export class ExcelAiService {
         description: fullDesc.slice(0, 180),
         counterparty: counterparty || undefined,
         reference: reference || undefined,
-        amount: Math.round(amount * 100) / 100,
+        amount: signedAmount,
         tipo,
         categoryId: matchedExisting ? matchedExisting.id : null,
         suggestedCategoryName: suggestedCatName,
