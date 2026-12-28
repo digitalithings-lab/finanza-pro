@@ -136,6 +136,10 @@ type PreviewTab = 'movements' | 'accounts' | 'invoices' | 'payables' | 'employee
               <!-- Supported Peachtree modules grid -->
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
                 <div class="p-3 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-800/40">
+                  <div class="font-black text-navy-800 dark:text-slate-100">Estados Financieros Peachtree</div>
+                  <div class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5"><code>Balance Sheet</code>, <code>Income Statement</code> (12 períodos) y <code>Trial Balance</code></div>
+                </div>
+                <div class="p-3 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-800/40">
                   <div class="font-black text-navy-800 dark:text-slate-100">General Ledger</div>
                   <div class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5"><code>CHART.CSV</code> (Catálogo) + <code>GENERAL.CSV</code> (Libro Diario)</div>
                 </div>
@@ -148,16 +152,21 @@ type PreviewTab = 'movements' | 'accounts' | 'invoices' | 'payables' | 'employee
                   <div class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5"><code>VENDOR.CSV</code> + <code>PURCHASE.CSV</code> + <code>PAYMENTS.CSV</code></div>
                 </div>
                 <div class="p-3 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-800/40">
-                  <div class="font-black text-navy-800 dark:text-slate-100">Planilla / Nómina (Payroll)</div>
-                  <div class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5"><code>EMPLOYEE.CSV</code> (Empleados) + <code>PRJ.CSV</code> (Pagos de Nómina)</div>
+                  <div class="font-black text-navy-800 dark:text-slate-100">Planilla y Activos</div>
+                  <div class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5"><code>EMPLOYEE.CSV</code> + <code>PRJ.CSV</code> + <code>ITEM.CSV</code></div>
                 </div>
-                <div class="p-3 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-800/40">
-                  <div class="font-black text-navy-800 dark:text-slate-100">Activos Fijos / Ítems</div>
-                  <div class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5"><code>ITEM.CSV</code> o listado de Activos Fijos con costo y vida útil</div>
-                </div>
-                <div class="p-3 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-500/10">
-                  <div class="font-black text-indigo-700 dark:text-indigo-300">¿Dónde sacarlos en Peachtree?</div>
-                  <div class="text-[11px] text-gray-600 dark:text-slate-300 mt-0.5"><strong>File &rarr; Select Import/Export</strong> &rarr; Export (marca <em>Include Headings</em>).</div>
+                <div class="p-3 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-500/10 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-black text-indigo-700 dark:text-indigo-300">Año fiscal</div>
+                    <div class="text-[11px] text-gray-600 dark:text-slate-300">Para Period 1–12 y Balance</div>
+                  </div>
+                  <input
+                    type="number"
+                    [(ngModel)]="fiscalYear"
+                    min="2000"
+                    max="2099"
+                    class="w-20 px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-500/40 bg-white dark:bg-slate-900 text-navy-800 dark:text-slate-100 text-xs font-black text-center"
+                  />
                 </div>
               </div>
             </ng-container>
@@ -620,6 +629,7 @@ export class PeachtreeModalComponent implements OnChanges {
   parsing = false;
   importing = false;
   archiveToDocs = true;
+  fiscalYear = new Date().getFullYear();
   lastSelectedFiles: File[] = [];
   parseResult: PeachtreeParseResult | null = null;
   previewPane: PreviewTab = 'movements';
@@ -685,7 +695,7 @@ export class PeachtreeModalComponent implements OnChanges {
     this.parseResult = null;
     this.lastSelectedFiles = files;
     try {
-      const res = await this.peachtree.parsePeachtreeFiles(files, this.categories, this.employees);
+      const res = await this.peachtree.parsePeachtreeFiles(files, this.categories, this.employees, this.fiscalYear);
       this.parseResult = res;
       if (res.movements.length > 0) this.previewPane = 'movements';
       else if (res.invoices.length > 0) this.previewPane = 'invoices';

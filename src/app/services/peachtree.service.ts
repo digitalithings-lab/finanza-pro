@@ -17,6 +17,9 @@ export type PeachtreeFileKind =
   | 'employees'
   | 'payroll'
   | 'assets'
+  | 'balance_sheet'
+  | 'income_statement'
+  | 'trial_balance'
   | 'unknown';
 
 export interface PeachtreeExportOptions {
@@ -48,7 +51,7 @@ export interface ParsedPeachtreeMovement {
   description: string;
   tipo: NoxAccountTipo;
   monto: number;
-  source: 'GENERAL' | 'RECEIPTS' | 'PAYMENTS';
+  source: 'GENERAL' | 'RECEIPTS' | 'PAYMENTS' | 'BALANCE_SHEET' | 'INCOME_STMT' | 'TRIAL_BAL';
   selected: boolean;
 }
 
@@ -156,6 +159,9 @@ const FILE_KIND_LABELS: Record<PeachtreeFileKind, string> = {
   employees: 'Lista de Empleados (EMPLOYEE)',
   payroll: 'Planilla / Nómina (PRJ)',
   assets: 'Activos Fijos / Ítems',
+  balance_sheet: 'Balance General Peachtree (Balance Sheet)',
+  income_statement: 'Estado de Resultados Peachtree (Income Statement)',
+  trial_balance: 'Balance de Comprobación Peachtree (Trial Balance)',
   unknown: 'No reconocido',
 };
 
@@ -368,23 +374,41 @@ export class PeachtreeService {
   async parsePeachtreeFiles(
     files: File[],
     existingCategories: { id: string | number; nombre: string; tipo: string; codigo?: string | null }[],
-    existingEmployees: { id?: string | number; nombre: string; apellido: string }[] = []
+    existingEmployees: { id?: string | number; nombre: string; apellido: string }[] = [],
+    fiscalYear: number = new Date().getFullYear()
   ): Promise<PeachtreeParseResult> {
     const filesDetected: { fileName: string; kind: PeachtreeFileKind; label: string; rows: number }[] = [];
-    const parsedFiles: { fileName: string; kind: PeachtreeFileKind; headers: string[]; dataRows: string[][] }[] = [];
+    const parsedFiles: { fileName: string; kind: PeachtreeFileKind; headers: string[]; dataRows: string[][]; fullTable: string[][] }[] = [];
 
     for (const file of files) {
-      const table = await this.readFileToRows(file);
-      if (table.length < 2) {
+      const sheets = await this.readFileToSheets(file);
+      if (sheets.length === 0) {
         filesDetected.push({ fileName: file.name, kind: 'unknown', label: FILE_KIND_LABELS.unknown, rows: 0 });
         continue;
       }
-      const headerIdx = this.findHeaderRowIndex(table);
-      const headers = table[headerIdx].map(h => this.normalizeHeader(h));
-      const dataRows = table.slice(headerIdx + 1).filter(r => r.some(c => String(c || '').trim() !== ''));
-      const kind = this.detectPeachtreeFileKind(headers, file.name);
-      filesDetected.push({ fileName: file.name, kind, label: FILE_KIND_LABELS[kind], rows: dataRows.length });
-      parsedFiles.push({ fileName: file.name, kind, headers, dataRows });
+      for (const sh of sheets) {
+        const displayName = sheets.length > 1 ? `${file.name} [${sh.name}]` : file.name;
+        const blocks = this.splitCombinedFinancialReports(sh.rows);
+        for (const blk of blocks) {
+          if (blk.rows.length < 2) {
+            filesDetected.push({ fileName: displayName, kind: 'unknown', label: FILE_KIND_LABELS.unknown, rows: 0 });
+            continue;
+          }
+          const reportKind = this.detectFinancialReportKind(blk.rows);
+          if (reportKind) {
+            const labelName = blocks.length > 1 ? `${displayName} (${blk.tag})` : displayName;
+            filesDetected.push({ fileName: labelName, kind: reportKind, label: FILE_KIND_LABELS[reportKind], rows: blk.rows.length });
+            parsedFiles.push({ fileName: labelName, kind: reportKind, headers: [], dataRows: blk.rows, fullTable: blk.rows });
+            continue;
+          }
+          const headerIdx = this.findHeaderRowIndex(blk.rows);
+          const headers = blk.rows[headerIdx].map(h => this.normalizeHeader(h));
+          const dataRows = blk.rows.slice(headerIdx + 1).filter(r => r.some(c => String(c || '').trim() !== ''));
+          const kind = this.detectPeachtreeFileKind(headers, file.name);
+          filesDetected.push({ fileName: displayName, kind, label: FILE_KIND_LABELS[kind], rows: dataRows.length });
+          parsedFiles.push({ fileName: displayName, kind, headers, dataRows, fullTable: blk.rows });
+        }
+      }
     }
 
     const existingByCode = new Map<string, { id: string | number; nombre: string; tipo: string; codigo?: string | null }>();
@@ -955,6 +979,218 @@ export class PeachtreeService {
             selected: true,
           });
         });
+      } else if (pf.kind === 'balance_sheet') {
+        const closingDate = `${fiscalYear}-12-31`;
+        let section: 'none' | 'current_assets' | 'ppe' | 'other_assets' | 'current_liab' | 'lt_liab' | 'capital' = 'none';
+        const seqBySection: Record<string, number> = {
+          current_assets: 10100,
+          ppe: 15100,
+          other_assets: 18100,
+          current_liab: 20100,
+          lt_liab: 25100,
+          capital: 30100,
+        };
+
+        for (const row of pf.fullTable) {
+          const label = String(row[0] || '').trim();
+          const norm = label.toLowerCase().replace(/\s+/g, ' ');
+          if (!label) continue;
+
+          // Detect Balance Sheet sections
+          if (norm === 'assets' || norm === 'activos') { section = 'current_assets'; continue; }
+          if (norm === 'current assets' || norm === 'activos corrientes') { section = 'current_assets'; continue; }
+          if (norm === 'property and equipment' || norm === 'propiedad, planta y equipo' || norm === 'fixed assets' || norm === 'activos fijos') { section = 'ppe'; continue; }
+          if (norm === 'other assets' || norm === 'otros activos') { section = 'other_assets'; continue; }
+          if (norm === 'liabilities and capital' || norm === 'liabilities and equity' || norm === 'pasivos y patrimonio') { section = 'current_liab'; continue; }
+          if (norm === 'current liabilities' || norm === 'pasivos corrientes') { section = 'current_liab'; continue; }
+          if (norm === 'long-term liabilities' || norm === 'long term liabilities' || norm === 'pasivos a largo plazo') { section = 'lt_liab'; continue; }
+          if (norm === 'capital' || norm === 'equity' || norm === 'patrimonio') { section = 'capital'; continue; }
+
+          // Skip total/summary rows and Net Income (calculated dynamically from P&L)
+          if (/^total\b/i.test(norm) || norm === 'net income' || norm === 'utilidad neta') continue;
+          if (section === 'none') continue;
+
+          // Find numeric balance in col 1 or col 2+
+          let val: number | null = null;
+          for (let c = 1; c < row.length; c++) {
+            const cell = String(row[c] || '').trim();
+            if (cell !== '' && /^-?[\d,.$()]+$/.test(cell)) {
+              val = this.parseAmount(cell);
+              break;
+            }
+          }
+          if (val === null || Math.abs(val) < 0.005) continue;
+
+          const tipo: NoxAccountTipo =
+            section === 'current_assets' || section === 'ppe' || section === 'other_assets'
+              ? 'Activo'
+              : section === 'current_liab' || section === 'lt_liab'
+                ? 'Pasivo'
+                : 'Patrimonio';
+
+          const existingByNm = existingByName.get(label.toLowerCase());
+          const accKeyByName = `name__${label.toLowerCase()}`;
+          let accId = existingByNm?.codigo ? String(existingByNm.codigo) : '';
+          if (!accId) {
+            const existingDisc = Array.from(accountMap.values()).find(a => a.description.toLowerCase() === label.toLowerCase());
+            if (existingDisc) {
+              accId = existingDisc.accountId;
+            } else {
+              accId = String(seqBySection[section]);
+              seqBySection[section] += 10;
+            }
+          }
+
+          const ptCode =
+            section === 'ppe' ? 5
+              : section === 'lt_liab' ? 14
+                : this.getPeachtreeTypeCode(tipo, label);
+
+          if (!accountMap.has(accId.toLowerCase()) && !accountMap.has(accKeyByName)) {
+            accountMap.set(accId.toLowerCase(), {
+              accountId: accId,
+              description: label,
+              peachtreeTypeRaw: String(ptCode),
+              peachtreeTypeCode: ptCode,
+              noxTipo: tipo,
+              isCashOrBank: ptCode === 0,
+              inactive: false,
+              alreadyExists: existingByCode.has(accId.toLowerCase()) || !!existingByNm,
+              selected: !(existingByCode.has(accId.toLowerCase()) || !!existingByNm),
+            });
+          }
+
+          movements.push({
+            dateIso: closingDate,
+            reference: 'BS-PEACHTREE',
+            accountId: accId,
+            accountName: label,
+            description: `Saldo Balance General Peachtree · ${label}`,
+            tipo,
+            monto: Math.round(val * 100) / 100,
+            source: 'BALANCE_SHEET',
+            selected: true,
+          });
+        }
+      } else if (pf.kind === 'income_statement') {
+        const periodCols = this.extractPeriodColumns(pf.fullTable, fiscalYear);
+        let section: 'none' | 'revenues' | 'cogs' | 'expenses' = 'none';
+        const seqByTipo: Record<string, number> = { Ingreso: 40100, Costo: 50100, Gasto: 60100 };
+
+        for (const row of pf.fullTable) {
+          const label = String(row[0] || '').trim();
+          const norm = label.toLowerCase().replace(/\s+/g, ' ');
+          if (!label) continue;
+
+          if (norm === 'revenues' || norm === 'income' || norm === 'ingresos') { section = 'revenues'; continue; }
+          if (norm === 'cost of sales' || norm === 'cost of goods sold' || norm === 'costo de ventas' || norm === 'costos') { section = 'cogs'; continue; }
+          if (norm === 'expenses' || norm === 'operating expenses' || norm === 'gastos' || norm === 'gastos operativos') { section = 'expenses'; continue; }
+
+          if (
+            /^total\b/i.test(norm) ||
+            norm === 'gross profit' ||
+            norm === 'utilidad bruta' ||
+            norm === 'net income' ||
+            norm === 'utilidad neta' ||
+            norm === 'operating income' ||
+            norm.startsWith('period ')
+          ) {
+            continue;
+          }
+          if (section === 'none') continue;
+
+          const tipo: NoxAccountTipo = section === 'revenues' ? 'Ingreso' : section === 'cogs' ? 'Costo' : 'Gasto';
+
+          // Check if row has any non-zero value across period columns
+          const entries: { dateIso: string; label: string; amount: number }[] = [];
+          for (const pc of periodCols) {
+            const rawCell = row[pc.colIndex];
+            if (rawCell === undefined || String(rawCell).trim() === '') continue;
+            const num = Math.round(this.parseAmount(rawCell) * 100) / 100;
+            if (Math.abs(num) >= 0.005) {
+              entries.push({ dateIso: pc.dateIso, label: pc.label, amount: num });
+            }
+          }
+          if (entries.length === 0) continue;
+
+          const existingByNm = existingByName.get(label.toLowerCase());
+          let accId = existingByNm?.codigo ? String(existingByNm.codigo) : '';
+          if (!accId) {
+            const existingDisc = Array.from(accountMap.values()).find(
+              a => a.description.toLowerCase() === label.toLowerCase() && a.noxTipo === tipo
+            );
+            if (existingDisc) {
+              accId = existingDisc.accountId;
+            } else {
+              accId = String(seqByTipo[tipo]);
+              seqByTipo[tipo] += 10;
+            }
+          }
+
+          const ptCode = this.getPeachtreeTypeCode(tipo, label);
+          if (!accountMap.has(accId.toLowerCase())) {
+            accountMap.set(accId.toLowerCase(), {
+              accountId: accId,
+              description: label,
+              peachtreeTypeRaw: String(ptCode),
+              peachtreeTypeCode: ptCode,
+              noxTipo: tipo,
+              isCashOrBank: false,
+              inactive: false,
+              alreadyExists: existingByCode.has(accId.toLowerCase()) || !!existingByNm,
+              selected: !(existingByCode.has(accId.toLowerCase()) || !!existingByNm),
+            });
+          }
+
+          for (const ent of entries) {
+            movements.push({
+              dateIso: ent.dateIso,
+              reference: `PL-${ent.label.replace(/\s+/g, '')}`.slice(0, 20),
+              accountId: accId,
+              accountName: label,
+              description: `${label} (${ent.label} · Peachtree)`,
+              tipo,
+              monto: ent.amount,
+              source: 'INCOME_STMT',
+              selected: true,
+            });
+          }
+        }
+      } else if (pf.kind === 'trial_balance') {
+        const closingDate = `${fiscalYear}-12-31`;
+        const idxId = this.findCol(pf.headers, ['account id', 'account number', 'cuenta']);
+        const idxDesc = this.findCol(pf.headers, ['account description', 'description', 'nombre']);
+        const idxDeb = this.findCol(pf.headers, ['debit amt', 'debit', 'debito', 'débito']);
+        const idxCred = this.findCol(pf.headers, ['credit amt', 'credit', 'credito', 'crédito']);
+
+        for (const row of pf.dataRows) {
+          const accId = idxId >= 0 ? String(row[idxId] || '').trim() : '';
+          const desc = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
+          if ((!accId && !desc) || /^total\b/i.test(accId) || /^total\b/i.test(desc)) continue;
+          const deb = idxDeb >= 0 ? Math.abs(this.parseAmount(row[idxDeb])) : 0;
+          const cred = idxCred >= 0 ? Math.abs(this.parseAmount(row[idxCred])) : 0;
+          const net = Math.round((deb - cred) * 100) / 100;
+          if (Math.abs(net) < 0.005) continue;
+
+          const mapped = this.mapPeachtreeTypeToNox('', accId, desc);
+          const isCreditNormal = mapped.tipo === 'Ingreso' || mapped.tipo === 'Pasivo' || mapped.tipo === 'Patrimonio';
+          const noxMonto = Math.round((isCreditNormal ? -net : net) * 100) / 100;
+
+          const info = { accountId: accId || desc.slice(0, 15), name: desc || `Cuenta ${accId}`, tipo: mapped.tipo, isCashOrBank: mapped.isCashOrBank };
+          ensureDiscoveredAccount(info);
+
+          movements.push({
+            dateIso: closingDate,
+            reference: 'TB-PEACHTREE',
+            accountId: info.accountId,
+            accountName: info.name,
+            description: `Balance de Comprobación · ${info.name}`,
+            tipo: info.tipo,
+            monto: noxMonto,
+            source: 'TRIAL_BAL',
+            selected: true,
+          });
+        }
       }
     }
 
@@ -1213,17 +1449,139 @@ export class PeachtreeService {
 
   // ==================== PARSING & DETECTION HELPERS ====================
 
-  private async readFileToRows(file: File): Promise<string[][]> {
+  private async readFileToSheets(file: File): Promise<{ name: string; rows: string[][] }[]> {
     const ext = file.name.toLowerCase();
     if (ext.endsWith('.csv') || ext.endsWith('.txt')) {
-      return this.parseCsvText(await file.text());
+      const rows = this.parseCsvText(await file.text());
+      return rows.length > 0 ? [{ name: 'CSV', rows }] : [];
     }
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array', raw: false });
-    const firstSheet = wb.SheetNames[0];
-    if (!firstSheet) return [];
-    const rows = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[firstSheet], { header: 1, defval: '', raw: false });
-    return rows.map(r => (Array.isArray(r) ? r.map(c => String(c == null ? '' : c)) : []));
+    const out: { name: string; rows: string[][] }[] = [];
+    for (const sheetName of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[sheetName], { header: 1, defval: '', raw: false });
+      const clean = rows
+        .map(r => (Array.isArray(r) ? r.map(c => String(c == null ? '' : c)) : []))
+        .filter(r => r.some(c => c.trim() !== ''));
+      if (clean.length > 0) out.push({ name: sheetName, rows: clean });
+    }
+    return out;
+  }
+
+  private splitCombinedFinancialReports(rows: string[][]): { tag: string; rows: string[][] }[] {
+    let bsIdx = -1;
+    let isIdx = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const c0 = String(rows[i][0] || '').trim().toLowerCase();
+      const joined = rows[i].map(c => String(c || '').trim().toLowerCase()).join('|');
+      if (bsIdx === -1 && (c0 === 'assets' || c0 === 'current assets')) bsIdx = i;
+      if (isIdx === -1 && (joined.includes('period 1') || (bsIdx >= 0 && i > bsIdx + 5 && (c0 === 'revenues' || c0 === 'income')))) {
+        isIdx = i;
+      }
+    }
+    if (bsIdx >= 0 && isIdx > bsIdx + 5) {
+      return [
+        { tag: 'Balance Sheet', rows: rows.slice(0, isIdx) },
+        { tag: 'Income Statement', rows: rows.slice(isIdx) },
+      ];
+    }
+    return [{ tag: 'Sheet', rows }];
+  }
+
+  private detectFinancialReportKind(rows: string[][]): PeachtreeFileKind | null {
+    const firstCols = rows.map(r => String(r[0] || '').trim().toLowerCase().replace(/\s+/g, ' '));
+    const hasRow = (txt: string) => firstCols.some(c => c === txt);
+    const hasRowStart = (prefix: string) => firstCols.some(c => c.startsWith(prefix));
+    const hasPeriodHeader = rows.slice(0, 12).some(r =>
+      r.some(c => /^period\s+\d+$/i.test(String(c || '').trim()))
+    );
+
+    const isBalanceSheet =
+      (hasRow('assets') || hasRow('current assets') || hasRow('property and equipment')) &&
+      (hasRow('liabilities and capital') || hasRow('current liabilities') || hasRowStart('total assets'));
+    if (isBalanceSheet) return 'balance_sheet';
+
+    const isIncomeStmt =
+      (hasRow('revenues') || hasRow('income') || hasRow('ingresos')) &&
+      (hasRow('expenses') || hasRow('cost of sales') || hasRow('gastos') || hasRow('net income') || hasPeriodHeader);
+    if (isIncomeStmt) return 'income_statement';
+
+    // Trial Balance: has Account ID + Debit + Credit without Date
+    for (let i = 0; i < Math.min(8, rows.length); i++) {
+      const hdrs = rows[i].map(c => this.normalizeHeader(c));
+      const hasAcc = hdrs.some(h => h.includes('account id') || h.includes('account number'));
+      const hasDeb = hdrs.some(h => h === 'debit' || h === 'debit amt' || h === 'debito');
+      const hasCred = hdrs.some(h => h === 'credit' || h === 'credit amt' || h === 'credito');
+      const hasDate = hdrs.some(h => h === 'date' || h === 'fecha');
+      if (hasAcc && hasDeb && hasCred && !hasDate) return 'trial_balance';
+    }
+
+    return null;
+  }
+
+  private extractPeriodColumns(
+    rows: string[][],
+    fiscalYear: number
+  ): { colIndex: number; label: string; dateIso: string }[] {
+    const monthNames: Record<string, number> = {
+      jan: 1, january: 1, ene: 1, enero: 1,
+      feb: 2, february: 2, febrero: 2,
+      mar: 3, march: 3, marzo: 3,
+      apr: 4, april: 4, abr: 4, abril: 4,
+      may: 5, mayo: 5,
+      jun: 6, june: 6, junio: 6,
+      jul: 7, july: 7, julio: 7,
+      aug: 8, august: 8, ago: 8, agosto: 8,
+      sep: 9, sept: 9, september: 9, septiembre: 9,
+      oct: 10, october: 10, octubre: 10,
+      nov: 11, november: 11, noviembre: 11,
+      dec: 12, december: 12, dic: 12, diciembre: 12,
+    };
+
+    for (let r = 0; r < Math.min(10, rows.length); r++) {
+      const row = rows[r];
+      const found: { colIndex: number; label: string; dateIso: string }[] = [];
+      for (let c = 1; c < row.length; c++) {
+        const cell = String(row[c] || '').trim();
+        if (!cell) continue;
+        const mPer = /^period\s+(\d{1,2})$/i.exec(cell);
+        if (mPer) {
+          const p = Math.max(1, Math.min(12, parseInt(mPer[1], 10)));
+          found.push({
+            colIndex: c,
+            label: `Period ${p}`,
+            dateIso: `${fiscalYear}-${String(p).padStart(2, '0')}-28`,
+          });
+          continue;
+        }
+        const lower = cell.toLowerCase().replace(/[^a-z]/g, '');
+        if (monthNames[lower]) {
+          const m = monthNames[lower];
+          found.push({
+            colIndex: c,
+            label: cell,
+            dateIso: `${fiscalYear}-${String(m).padStart(2, '0')}-28`,
+          });
+        }
+      }
+      if (found.length > 0) return found;
+    }
+
+    // Fallback for single-column or Current Month / Year to Date Income Statement:
+    // Prefer Year to Date column if present, otherwise first numeric column
+    for (let r = 0; r < Math.min(10, rows.length); r++) {
+      const row = rows[r];
+      const ytdIdx = row.findIndex(c => /year to date|ytd|acumulado/i.test(String(c || '')));
+      if (ytdIdx > 0) {
+        return [{ colIndex: ytdIdx, label: 'YTD', dateIso: `${fiscalYear}-12-28` }];
+      }
+      const currIdx = row.findIndex(c => /current month|mes actual|amount|monto/i.test(String(c || '')));
+      if (currIdx > 0) {
+        return [{ colIndex: currIdx, label: 'Actual', dateIso: `${fiscalYear}-12-28` }];
+      }
+    }
+
+    return [{ colIndex: 1, label: 'Total', dateIso: `${fiscalYear}-12-28` }];
   }
 
   private parseCsvText(rawText: string): string[][] {
