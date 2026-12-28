@@ -275,8 +275,10 @@ newCategory: any;
   // Nómina
   employees: Employee[] = [];
   payrollPayments: PayrollPayment[] = [];
-  payrollSubView: 'empleados' | 'pagos' = 'empleados';
+  payrollSubView: 'empleados' | 'pagos' = 'pagos';
   payrollPeriodFilter = 'ALL';
+  payrollDateFrom = '';
+  payrollDateTo = '';
   payrollImportResult: PayrollParseResult | null = null;
   payrollImportFile: File | null = null;
   payrollImportPeriodFilter = 'ALL';
@@ -2699,6 +2701,25 @@ public datas:any
     return this.filteredPayrollPayments.reduce((acc, p) => acc + p.salario_neto, 0);
   }
 
+  get payrollFilteredTotals(): { bruto: number; deducciones: number; servProf: number; neto: number } {
+    return this.filteredPayrollPayments.reduce(
+      (acc, p) => ({
+        bruto: acc.bruto + (Number(p.salario_bruto) || 0),
+        deducciones: acc.deducciones + (Number(p.deducciones) || 0),
+        servProf: acc.servProf + (Number(p.servicios_profesionales) || 0),
+        neto: acc.neto + (Number(p.salario_neto) || 0)
+      }),
+      { bruto: 0, deducciones: 0, servProf: 0, neto: 0 }
+    );
+  }
+
+  limpiarFiltroNomina(): void {
+    this.payrollPeriodFilter = 'ALL';
+    this.payrollDateFrom = '';
+    this.payrollDateTo = '';
+    this.payrollSearch = '';
+  }
+
   get payrollAvailablePeriods(): { key: string; label: string; count: number }[] {
     const map = new Map<string, { key: string; label: string; count: number }>();
     for (const p of this.payrollPayments || []) {
@@ -2719,7 +2740,7 @@ public datas:any
   exportarPlanillaExcel(usarFiltroActivo = true): void {
     const allEmployees = this.employees || [];
     const allPayments = this.payrollPayments || [];
-    const hasFilter = usarFiltroActivo && (this.payrollPeriodFilter !== 'ALL' || !!this.payrollSearch.trim());
+    const hasFilter = usarFiltroActivo && (this.payrollPeriodFilter !== 'ALL' || !!this.payrollSearch.trim() || !!this.payrollDateFrom || !!this.payrollDateTo);
     const pagos = hasFilter ? this.filteredPayrollPayments : allPayments;
 
     if (allEmployees.length === 0 && pagos.length === 0) {
@@ -2746,6 +2767,9 @@ public datas:any
       const [ini, fin] = this.payrollPeriodFilter.split('|');
       periodLabel = `Período ${ini} al ${fin}`;
       periodTag = `${ini}_a_${fin}`;
+    } else if (hasFilter && (this.payrollDateFrom || this.payrollDateTo)) {
+      periodLabel = `Fechas de pago ${this.payrollDateFrom || 'inicio'} al ${this.payrollDateTo || 'hoy'}`;
+      periodTag = `${this.payrollDateFrom || 'inicio'}_a_${this.payrollDateTo || 'hoy'}`;
     } else if (hasFilter && this.payrollSearch.trim()) {
       periodLabel = `Filtro búsqueda: "${this.payrollSearch.trim()}"`;
       periodTag = 'Filtrada';
@@ -4131,6 +4155,15 @@ public datas:any
         (p: PayrollPayment) =>
           `${String(p.periodo_inicio || '').slice(0, 10)}|${String(p.periodo_fin || '').slice(0, 10)}` === this.payrollPeriodFilter
       );
+    }
+    if (this.payrollDateFrom || this.payrollDateTo) {
+      list = list.filter((p: PayrollPayment) => {
+        const ref = String(p.fecha_pago || p.periodo_fin || p.periodo_inicio || '').slice(0, 10);
+        if (!ref) return false;
+        if (this.payrollDateFrom && ref < this.payrollDateFrom) return false;
+        if (this.payrollDateTo && ref > this.payrollDateTo) return false;
+        return true;
+      });
     }
     const q = this.payrollSearch.trim().toLowerCase();
     if (!q) return list;
