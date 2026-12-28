@@ -2249,7 +2249,7 @@
         <div>
           <strong>¿Qué hace Nómina (Planilla)?</strong> Administra colaboradores activos, salarios base, deducciones (CSS, Seguro Educativo, ISR) e historial de pagos quincenales o mensuales. Puedes registrar manualmente o <strong>subir directamente tu libro Excel de planilla</strong> (con hojas <em>COLABORADORES</em>, <em>PLANILLA</em>, <em>PANEL</em>, <em>DASHBOARD</em>, etc.).
         </div>
-        <div class="shrink-0">
+        <div class="shrink-0 flex flex-wrap items-center gap-2">
           <input
             #payrollExcelInput
             type="file"
@@ -2257,6 +2257,16 @@
             (change)="onPayrollExcelSelected($event)"
             class="hidden"
           >
+          <button
+            type="button"
+            (click)="exportarPlanillaExcel(true)"
+            [disabled]="employees.length === 0 && payrollPayments.length === 0"
+            class="inline-flex items-center gap-2 px-4 py-2.5 bg-navy-800 hover:bg-navy-900 dark:bg-darkbtn dark:hover:bg-darkbtn-hover text-white rounded-xl text-xs font-bold shadow-sm transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Descargar libro Excel (.xlsx) con Resumen, Detalle de Pagos, Resumen por Colaborador y Colaboradores"
+          >
+            <lucide-icon [img]="Download" class="w-4 h-4"></lucide-icon>
+            Descargar Excel Planilla
+          </button>
           <button
             type="button"
             (click)="payrollExcelInput.click()"
@@ -2672,8 +2682,10 @@
           </div>
 
           <div class="bg-navy-800 dark:bg-slate-800/90 dark:border dark:border-slate-700 text-white p-6 rounded-2xl shadow-xl space-y-2">
-            <p class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-[0.2em]">Total Nómina Pagada</p>
-            <h2 class="text-3xl font-bold">${{ totalNominaPagada | number }}</h2>
+            <p class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-[0.2em]">
+              Total Nómina Pagada {{ payrollPeriodFilter !== 'ALL' ? '(Período)' : '' }}
+            </p>
+            <h2 class="text-3xl font-bold">${{ totalNominaPagada | number:'1.2-2' }}</h2>
           </div>
         </div>
 
@@ -2681,16 +2693,39 @@
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
             <div class="px-6 py-4 border-b border-gray-50 dark:border-slate-800 bg-gray-50/30 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h3 class="font-bold text-navy-800 dark:text-slate-100">Historial de Pagos</h3>
-              <div class="relative w-full sm:w-64">
-                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
-                </div>
-                <input
-                  type="text"
-                  [(ngModel)]="payrollSearch"
-                  placeholder="Buscar pago o empleado..."
-                  class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <select
+                  *ngIf="payrollAvailablePeriods.length > 0"
+                  [(ngModel)]="payrollPeriodFilter"
+                  class="px-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+                  title="Filtrar por período / quincena"
                 >
+                  <option value="ALL">Todos los períodos ({{ payrollPayments.length }})</option>
+                  <option *ngFor="let per of payrollAvailablePeriods" [value]="per.key">
+                    {{ per.label }} ({{ per.count }})
+                  </option>
+                </select>
+                <div class="relative flex-1 sm:w-56">
+                  <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <lucide-icon [img]="Search" class="h-3.5 w-3.5 text-gray-400 dark:text-slate-500"></lucide-icon>
+                  </div>
+                  <input
+                    type="text"
+                    [(ngModel)]="payrollSearch"
+                    placeholder="Buscar pago o empleado..."
+                    class="block w-full pl-9 pr-3 py-1.5 border border-gray-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-navy-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+                  >
+                </div>
+                <button
+                  type="button"
+                  (click)="exportarPlanillaExcel(true)"
+                  [disabled]="employees.length === 0 && payrollPayments.length === 0"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:opacity-40"
+                  title="Descargar planilla en Excel (.xlsx)"
+                >
+                  <lucide-icon [img]="Download" class="w-3.5 h-3.5"></lucide-icon>
+                  Excel
+                </button>
               </div>
             </div>
             <div class="overflow-auto max-h-[55vh]">

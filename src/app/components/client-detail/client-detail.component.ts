@@ -275,6 +275,7 @@ newCategory: any;
   employees: Employee[] = [];
   payrollPayments: PayrollPayment[] = [];
   payrollSubView: 'empleados' | 'pagos' = 'empleados';
+  payrollPeriodFilter = 'ALL';
   payrollImportResult: PayrollParseResult | null = null;
   payrollImportFile: File | null = null;
   payrollImportPeriodFilter = 'ALL';
@@ -2651,7 +2652,361 @@ public datas:any
   }
 
   get totalNominaPagada(): number {
-    return this.payrollPayments.reduce((acc, p) => acc + p.salario_neto, 0);
+    return this.filteredPayrollPayments.reduce((acc, p) => acc + p.salario_neto, 0);
+  }
+
+  get payrollAvailablePeriods(): { key: string; label: string; count: number }[] {
+    const map = new Map<string, { key: string; label: string; count: number }>();
+    for (const p of this.payrollPayments || []) {
+      const ini = String(p.periodo_inicio || '').slice(0, 10);
+      const fin = String(p.periodo_fin || '').slice(0, 10);
+      if (!ini || !fin) continue;
+      const key = `${ini}|${fin}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.count++;
+      } else {
+        map.set(key, { key, label: `${ini} al ${fin}`, count: 1 });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key));
+  }
+
+  exportarPlanillaExcel(usarFiltroActivo = true): void {
+    const allEmployees = this.employees || [];
+    const allPayments = this.payrollPayments || [];
+    const hasFilter = usarFiltroActivo && (this.payrollPeriodFilter !== 'ALL' || !!this.payrollSearch.trim());
+    const pagos = hasFilter ? this.filteredPayrollPayments : allPayments;
+
+    if (allEmployees.length === 0 && pagos.length === 0) {
+      this.showNotification('No hay colaboradores ni pagos de planilla para exportar.', 'error');
+      return;
+    }
+
+    const round2 = (n: any) => Math.round((Number(n) || 0) * 100) / 100;
+    const fmtDate = (d: any) => (d ? String(d).slice(0, 10) : '');
+
+    const empMap = new Map<string, Employee>();
+    for (const e of allEmployees) {
+      empMap.set(String(e.id), e);
+    }
+
+    const companyName = this.datos?.nombre
+      ? `${this.datos.nombre}${this.datos.apellido ? ' ' + this.datos.apellido : ''}`.trim()
+      : 'Cliente';
+    const today = new Date().toISOString().split('T')[0];
+
+    let periodLabel = 'Todos los períodos';
+    let periodTag = 'Completa';
+    if (hasFilter && this.payrollPeriodFilter !== 'ALL') {
+      const [ini, fin] = this.payrollPeriodFilter.split('|');
+      periodLabel = `Período ${ini} al ${fin}`;
+      periodTag = `${ini}_a_${fin}`;
+    } else if (hasFilter && this.payrollSearch.trim()) {
+      periodLabel = `Filtro búsqueda: "${this.payrollSearch.trim()}"`;
+      periodTag = 'Filtrada';
+    }
+
+    const activeEmployees = allEmployees.filter(e => (e.estado || 'Activo') === 'Activo');
+    const nominaMensualBase = round2(activeEmployees.reduce((s, e) => s + (Number(e.salario_base) || 0), 0));
+    const totalBruto = round2(pagos.reduce((s, p) => s + (Number(p.salario_bruto) || 0), 0));
+    const totalDeducciones = round2(pagos.reduce((s, p) => s + (Number(p.deducciones) || 0), 0));
+    const totalNetoPlanilla = round2(pagos.reduce((s, p) => s + ((Number(p.salario_bruto) || 0) - (Number(p.deducciones) || 0)), 0));
+    const totalServProf = round2(pagos.reduce((s, p) => s + (Number(p.servicios_profesionales) || 0), 0));
+    const totalNetoPagar = round2(pagos.reduce((s, p) => s + (Number(p.salario_neto) || 0), 0));
+
+    // Aportes patronales estimados (referencia Panamá sobre salario bruto de planilla)
+    const cssPatronalEst = round2(totalBruto * 0.1225);
+    const sePatronalEst = round2(totalBruto * 0.015);
+    const riesgosProfEst = round2(totalBruto * 0.015);
+    const totalAportesPatronalesEst = round2(cssPatronalEst + sePatronalEst + riesgosProfEst);
+    const costoTotalEmpresaEst = round2(totalBruto + totalAportesPatronalesEst + totalServProf);
+
+    const wb = XLSX.utils.book_new();
+
+    const formatCurrencyCells = (ws: XLSX.WorkSheet, colIndices: number[], startRow: number) => {
+      if (!ws['!ref']) return;
+      const range = XLSX.utils.decode_range(ws['!ref']);
+      for (let r = startRow; r <= range.e.r; r++) {
+        for (const c of colIndices) {
+          const ref = XLSX.utils.encode_cell({ r, c });
+          const cell = ws[ref];
+          if (cell && typeof cell.v === 'number') {
+            cell.z = '$#,##0.00';
+          }
+        }
+      }
+    };
+
+    // ---- HOJA 1: Resumen_Planilla ----
+    const periodMap = new Map<string, {
+      ini: string;
+      fin: string;
+      count: number;
+      bruto: number;
+      deducciones: number;
+      netoPlanilla: number;
+      servProf: number;
+      netoTotal: number;
+      contabilizados: number;
+    }>();
+
+    for (const p of pagos) {
+      const ini = fmtDate(p.periodo_inicio) || 'Sin fecha';
+      const fin = fmtDate(p.periodo_fin) || 'Sin fecha';
+      const key = `${ini}|${fin}`;
+      const bruto = Number(p.salario_bruto) || 0;
+      const ded = Number(p.deducciones) || 0;
+      const sp = Number(p.servicios_profesionales) || 0;
+      const neto = Number(p.salario_neto) || 0;
+      const cur = periodMap.get(key) || {
+        ini, fin, count: 0, bruto: 0, deducciones: 0, netoPlanilla: 0, servProf: 0, netoTotal: 0, contabilizados: 0
+      };
+      cur.count++;
+      cur.bruto = round2(cur.bruto + bruto);
+      cur.deducciones = round2(cur.deducciones + ded);
+      cur.netoPlanilla = round2(cur.netoPlanilla + (bruto - ded));
+      cur.servProf = round2(cur.servProf + sp);
+      cur.netoTotal = round2(cur.netoTotal + neto);
+      if (p.idmovimiento) cur.contabilizados++;
+      periodMap.set(key, cur);
+    }
+
+    const resumenRows: any[][] = [
+      ['REPORTE DETALLADO DE NÓMINA Y PLANILLA — NOX CONTABLE'],
+      ['Empresa / Cliente', companyName, '', 'Fecha de Generación', today],
+      ['Correo', this.datos?.correo || '—', '', 'Filtro Aplicado', periodLabel],
+      [],
+      ['RESUMEN EJECUTIVO', 'VALOR', 'DETALLE'],
+      ['Colaboradores Activos', activeEmployees.length, `de ${allEmployees.length} registrado(s)`],
+      ['Nómina Mensual Base (Activos)', nominaMensualBase, `Quincena base estimada: $${round2(nominaMensualBase / 2).toFixed(2)}`],
+      ['Pagos Incluidos en Reporte', pagos.length, `${pagos.filter(p => !!p.idmovimiento).length} contabilizado(s)`],
+      ['Total Salario Bruto', totalBruto, 'Suma de salarios brutos del período'],
+      ['Total Deducciones', totalDeducciones, 'CSS, Seguro Educativo, ISR y otras deducciones'],
+      ['Total Salario Neto Planilla', totalNetoPlanilla, 'Salario Bruto - Deducciones'],
+      ['Total Servicios Profesionales', totalServProf, 'Pagos adicionales sin deducciones legales'],
+      ['TOTAL NETO A PAGAR', totalNetoPagar, 'Total líquido recibido por colaboradores'],
+      [],
+      ['ESTIMACIÓN REFERENCIAL APORTES PATRONALES (PANAMÁ)', 'MONTO EST.', 'BASE DE CÁLCULO'],
+      ['CSS Patronal (12.25%)', cssPatronalEst, 'Sobre Salario Bruto de Planilla'],
+      ['Seguro Educativo Patronal (1.50%)', sePatronalEst, 'Sobre Salario Bruto de Planilla'],
+      ['Riesgos Profesionales Ref. (1.50%)', riesgosProfEst, 'Tasa referencial promedio'],
+      ['Total Aportes Patronales Estimados', totalAportesPatronalesEst, '15.25% referencial sobre bruto'],
+      ['Costo Total Empresa Estimado', costoTotalEmpresaEst, 'Salario Bruto + Aportes Patronales + Serv. Prof.'],
+      [],
+      ['RESUMEN POR PERÍODO / QUINCENA'],
+      ['Período Inicio', 'Período Fin', 'Pagos', 'Salario Bruto', 'Deducciones', 'Neto Planilla', 'Serv. Prof.', 'Total Neto', 'Contabilizados']
+    ];
+
+    const periodList = Array.from(periodMap.values()).sort((a, b) => b.ini.localeCompare(a.ini));
+    for (const per of periodList) {
+      resumenRows.push([
+        per.ini,
+        per.fin,
+        per.count,
+        per.bruto,
+        per.deducciones,
+        per.netoPlanilla,
+        per.servProf,
+        per.netoTotal,
+        `${per.contabilizados}/${per.count}`
+      ]);
+    }
+    if (periodList.length > 0) {
+      resumenRows.push([
+        'TOTALES',
+        '',
+        pagos.length,
+        totalBruto,
+        totalDeducciones,
+        totalNetoPlanilla,
+        totalServProf,
+        totalNetoPagar,
+        `${pagos.filter(p => !!p.idmovimiento).length}/${pagos.length}`
+      ]);
+    }
+
+    const wsResumen = XLSX.utils.aoa_to_sheet(resumenRows);
+    wsResumen['!cols'] = [
+      { wch: 36 }, { wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }
+    ];
+    // Formatear montos en KPIs (filas 6-12 y 15-19, col B = 1) y tabla de períodos (desde fila 23, cols D..H = 3..7)
+    for (const r of [6, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19]) {
+      const ref = XLSX.utils.encode_cell({ r, c: 1 });
+      if (wsResumen[ref] && typeof wsResumen[ref].v === 'number') wsResumen[ref].z = '$#,##0.00';
+    }
+    formatCurrencyCells(wsResumen, [3, 4, 5, 6, 7], 23);
+    XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen_Planilla');
+
+    // ---- HOJA 2: Detalle_Pagos ----
+    const pagosRows: any[][] = [[
+      '#', 'ID Pago', 'Colaborador', 'Cargo', 'Período Inicio', 'Período Fin', 'Fecha Pago',
+      'Salario Bruto', 'Deducciones', 'Neto Planilla', 'Servicios Profesionales', 'Total Neto a Recibir',
+      'Contabilizado', 'ID Asiento'
+    ]];
+
+    pagos.forEach((p, idx) => {
+      const emp = empMap.get(String(p.idempleado));
+      const fullName = `${p.nombre || emp?.nombre || ''} ${p.apellido || emp?.apellido || ''}`.trim() || `Empleado #${p.idempleado}`;
+      const bruto = round2(p.salario_bruto);
+      const ded = round2(p.deducciones);
+      const sp = round2(p.servicios_profesionales || 0);
+      const netoPlanilla = round2(bruto - ded);
+      const netoTotal = round2(p.salario_neto);
+      pagosRows.push([
+        idx + 1,
+        p.id,
+        fullName,
+        emp?.cargo || '—',
+        fmtDate(p.periodo_inicio),
+        fmtDate(p.periodo_fin),
+        fmtDate(p.fecha_pago),
+        bruto,
+        ded,
+        netoPlanilla,
+        sp,
+        netoTotal,
+        p.idmovimiento ? 'Sí' : 'No',
+        p.idmovimiento || ''
+      ]);
+    });
+
+    if (pagos.length > 0) {
+      pagosRows.push([
+        '', '', 'TOTALES', '', '', '', `${pagos.length} pago(s)`,
+        totalBruto, totalDeducciones, totalNetoPlanilla, totalServProf, totalNetoPagar, '', ''
+      ]);
+    }
+
+    const wsPagos = XLSX.utils.aoa_to_sheet(pagosRows);
+    wsPagos['!cols'] = [
+      { wch: 6 }, { wch: 10 }, { wch: 28 }, { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
+      { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 22 }, { wch: 20 }, { wch: 14 }, { wch: 12 }
+    ];
+    formatCurrencyCells(wsPagos, [7, 8, 9, 10, 11], 1);
+    XLSX.utils.book_append_sheet(wb, wsPagos, 'Detalle_Pagos');
+
+    // ---- HOJA 3: Resumen_Colaboradores ----
+    const byEmpMap = new Map<string, {
+      nombre: string;
+      cargo: string;
+      estado: string;
+      salarioBase: number;
+      cantPagos: number;
+      bruto: number;
+      deducciones: number;
+      netoPlanilla: number;
+      servProf: number;
+      netoTotal: number;
+    }>();
+
+    for (const e of allEmployees) {
+      byEmpMap.set(String(e.id), {
+        nombre: `${e.nombre || ''} ${e.apellido || ''}`.trim(),
+        cargo: e.cargo || '—',
+        estado: e.estado || 'Activo',
+        salarioBase: round2(e.salario_base),
+        cantPagos: 0,
+        bruto: 0,
+        deducciones: 0,
+        netoPlanilla: 0,
+        servProf: 0,
+        netoTotal: 0
+      });
+    }
+
+    for (const p of pagos) {
+      const key = String(p.idempleado);
+      const existing = byEmpMap.get(key) || {
+        nombre: `${p.nombre || ''} ${p.apellido || ''}`.trim() || `Empleado #${key}`,
+        cargo: '—',
+        estado: 'Activo',
+        salarioBase: 0,
+        cantPagos: 0,
+        bruto: 0,
+        deducciones: 0,
+        netoPlanilla: 0,
+        servProf: 0,
+        netoTotal: 0
+      };
+      const bruto = Number(p.salario_bruto) || 0;
+      const ded = Number(p.deducciones) || 0;
+      const sp = Number(p.servicios_profesionales) || 0;
+      const neto = Number(p.salario_neto) || 0;
+      existing.cantPagos++;
+      existing.bruto = round2(existing.bruto + bruto);
+      existing.deducciones = round2(existing.deducciones + ded);
+      existing.netoPlanilla = round2(existing.netoPlanilla + (bruto - ded));
+      existing.servProf = round2(existing.servProf + sp);
+      existing.netoTotal = round2(existing.netoTotal + neto);
+      byEmpMap.set(key, existing);
+    }
+
+    const resEmpRows: any[][] = [[
+      'Colaborador', 'Cargo', 'Estado', 'Salario Mensual Base', 'Cant. Pagos',
+      'Total Bruto', 'Total Deducciones', 'Total Neto Planilla', 'Total Serv. Prof.', 'Total Neto Recibido'
+    ]];
+    const empSummaryList = Array.from(byEmpMap.values());
+    for (const item of empSummaryList) {
+      resEmpRows.push([
+        item.nombre, item.cargo, item.estado, item.salarioBase, item.cantPagos,
+        item.bruto, item.deducciones, item.netoPlanilla, item.servProf, item.netoTotal
+      ]);
+    }
+    if (empSummaryList.length > 0) {
+      resEmpRows.push([
+        'TOTALES', '', `${activeEmployees.length} activo(s)`, nominaMensualBase, pagos.length,
+        totalBruto, totalDeducciones, totalNetoPlanilla, totalServProf, totalNetoPagar
+      ]);
+    }
+
+    const wsResEmp = XLSX.utils.aoa_to_sheet(resEmpRows);
+    wsResEmp['!cols'] = [
+      { wch: 28 }, { wch: 22 }, { wch: 12 }, { wch: 20 }, { wch: 13 },
+      { wch: 15 }, { wch: 17 }, { wch: 18 }, { wch: 17 }, { wch: 19 }
+    ];
+    formatCurrencyCells(wsResEmp, [3, 5, 6, 7, 8, 9], 1);
+    XLSX.utils.book_append_sheet(wb, wsResEmp, 'Resumen_Colaboradores');
+
+    // ---- HOJA 4: Colaboradores ----
+    const empRows: any[][] = [[
+      '#', 'ID', 'Nombre', 'Apellido', 'Nombre Completo', 'Cargo / Cédula',
+      'Salario Mensual Base', 'Quincena Estimada', 'Fecha Ingreso', 'Estado'
+    ]];
+    allEmployees.forEach((e, idx) => {
+      const base = round2(e.salario_base);
+      empRows.push([
+        idx + 1,
+        e.id,
+        e.nombre || '',
+        e.apellido || '',
+        `${e.nombre || ''} ${e.apellido || ''}`.trim(),
+        e.cargo || '—',
+        base,
+        round2(base / 2),
+        fmtDate(e.fecha_ingreso),
+        e.estado || 'Activo'
+      ]);
+    });
+    if (allEmployees.length > 0) {
+      empRows.push([
+        '', '', '', '', `TOTAL ACTIVOS (${activeEmployees.length})`, '',
+        nominaMensualBase, round2(nominaMensualBase / 2), '', ''
+      ]);
+    }
+
+    const wsEmp = XLSX.utils.aoa_to_sheet(empRows);
+    wsEmp['!cols'] = [
+      { wch: 6 }, { wch: 10 }, { wch: 18 }, { wch: 18 }, { wch: 28 }, { wch: 24 },
+      { wch: 20 }, { wch: 18 }, { wch: 14 }, { wch: 12 }
+    ];
+    formatCurrencyCells(wsEmp, [6, 7], 1);
+    XLSX.utils.book_append_sheet(wb, wsEmp, 'Colaboradores');
+
+    const safeName = (this.datos?.nombre || 'Cliente').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const fileName = `Planilla_${safeName}_${periodTag}_${today}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+    this.showNotification(`Planilla exportada: ${fileName} (${pagos.length} pago(s), ${allEmployees.length} colaborador(es))`, 'success');
   }
 
   // ============ Importador Excel de Nómina / Planilla ============
@@ -3726,9 +4081,16 @@ public datas:any
   }
 
   get filteredPayrollPayments(): PayrollPayment[] {
+    let list = this.payrollPayments || [];
+    if (this.payrollPeriodFilter !== 'ALL') {
+      list = list.filter(
+        (p: PayrollPayment) =>
+          `${String(p.periodo_inicio || '').slice(0, 10)}|${String(p.periodo_fin || '').slice(0, 10)}` === this.payrollPeriodFilter
+      );
+    }
     const q = this.payrollSearch.trim().toLowerCase();
-    if (!q) return this.payrollPayments || [];
-    return (this.payrollPayments || []).filter((p: PayrollPayment) =>
+    if (!q) return list;
+    return list.filter((p: PayrollPayment) =>
       `${p.nombre || ''} ${p.apellido || ''} ${p.periodo_inicio || ''} ${p.periodo_fin || ''} ${p.fecha_pago || ''}`.toLowerCase().includes(q)
     );
   }
