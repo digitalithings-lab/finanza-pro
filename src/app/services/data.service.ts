@@ -579,6 +579,18 @@ export class DataService {
         return this.http.post(this.url + 'export/peachtree/journal', data, { responseType: 'blob' });
       }
 
+      exportPeachtreeSalesCSV(data: any) {
+        return this.http.post(this.url + 'export/peachtree/sales', data, { responseType: 'blob' });
+      }
+
+      exportPeachtreePurchasesCSV(data: any) {
+        return this.http.post(this.url + 'export/peachtree/purchases', data, { responseType: 'blob' });
+      }
+
+      exportPeachtreeEmployeesCSV(data: any) {
+        return this.http.post(this.url + 'export/peachtree/employees', data, { responseType: 'blob' });
+      }
+
       // Proceso Contable
       guardarProcesoContable(data: any) {
         return this.http.post<any>(this.url + 'proceso/estado', data);

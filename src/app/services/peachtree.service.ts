@@ -5,6 +5,20 @@ import { Category, DataService, Transaction } from './data.service';
 
 export type NoxAccountTipo = 'Activo' | 'Pasivo' | 'Patrimonio' | 'Ingreso' | 'Costo' | 'Gasto';
 
+export type PeachtreeFileKind =
+  | 'chart'
+  | 'journal'
+  | 'customers'
+  | 'sales'
+  | 'receipts'
+  | 'vendors'
+  | 'purchases'
+  | 'payments'
+  | 'employees'
+  | 'payroll'
+  | 'assets'
+  | 'unknown';
+
 export interface PeachtreeExportOptions {
   fecha_inicio?: string;
   fecha_fin?: string;
@@ -34,13 +48,86 @@ export interface ParsedPeachtreeMovement {
   description: string;
   tipo: NoxAccountTipo;
   monto: number;
+  source: 'GENERAL' | 'RECEIPTS' | 'PAYMENTS';
+  selected: boolean;
+}
+
+export interface ParsedPeachtreeInvoice {
+  invoiceNumber: string;
+  customerId: string;
+  cliente_final: string;
+  concepto: string;
+  fecha_emision: string;
+  fecha_vencimiento: string;
+  subtotal: number;
+  iva_porcentaje: number;
+  total: number;
+  paidByReceipt: boolean;
+  selected: boolean;
+}
+
+export interface ParsedPeachtreePayable {
+  vendorId: string;
+  proveedor: string;
+  factura: string;
+  fecha_emision: string;
+  fecha_vencimiento: string;
+  monto: number;
+  pagado: number;
+  saldo: number;
+  estado: 'Pendiente' | 'Pagada' | 'Vencida';
+  observacion: string;
+  selected: boolean;
+}
+
+export interface ParsedPeachtreeEmployee {
+  employeeId: string;
+  nombre: string;
+  apellido: string;
+  cargo: string;
+  salario_base: number;
+  fecha_ingreso: string;
+  inactive: boolean;
+  alreadyExists: boolean;
+  selected: boolean;
+}
+
+export interface ParsedPeachtreePayroll {
+  employeeId: string;
+  employeeName: string;
+  checkNumber: string;
+  periodo_inicio: string;
+  periodo_fin: string;
+  fecha_pago: string;
+  salario_bruto: number;
+  deducciones: number;
+  salario_neto: number;
+  reflejarEnContabilidad: boolean;
+  selected: boolean;
+}
+
+export interface ParsedPeachtreeAsset {
+  codigo: string;
+  descripcion: string;
+  fecha_adquisicion: string;
+  costo: number;
+  valor_residual: number;
+  vida_util: number;
+  depreciacion_acumulada: number;
   selected: boolean;
 }
 
 export interface PeachtreeParseResult {
-  filesDetected: { fileName: string; kind: 'chart' | 'journal' | 'unknown'; rows: number }[];
+  filesDetected: { fileName: string; kind: PeachtreeFileKind; label: string; rows: number }[];
   accounts: ParsedPeachtreeAccount[];
   movements: ParsedPeachtreeMovement[];
+  invoices: ParsedPeachtreeInvoice[];
+  payables: ParsedPeachtreePayable[];
+  employees: ParsedPeachtreeEmployee[];
+  payrollPayments: ParsedPeachtreePayroll[];
+  fixedAssets: ParsedPeachtreeAsset[];
+  customersResolved: number;
+  vendorsResolved: number;
   skippedBankLines: number;
   unbalancedRefs: string[];
   summary: string;
@@ -49,7 +136,27 @@ export interface PeachtreeParseResult {
 export interface PeachtreeImportResult {
   categoriesCreated: number;
   movementsImported: number;
+  invoicesImported: number;
+  payablesImported: number;
+  employeesCreated: number;
+  payrollImported: number;
+  assetsImported: number;
 }
+
+const FILE_KIND_LABELS: Record<PeachtreeFileKind, string> = {
+  chart: 'Catálogo de Cuentas (CHART)',
+  journal: 'Libro Diario (GENERAL)',
+  customers: 'Lista de Clientes (CUSTOMER)',
+  sales: 'Ventas / CxC (SALES)',
+  receipts: 'Cobros / Recibos (RECEIPTS)',
+  vendors: 'Lista de Proveedores (VENDOR)',
+  purchases: 'Compras / CxP (PURCHASE)',
+  payments: 'Pagos / Cheques (PAYMENTS)',
+  employees: 'Lista de Empleados (EMPLOYEE)',
+  payroll: 'Planilla / Nómina (PRJ)',
+  assets: 'Activos Fijos / Ítems',
+  unknown: 'No reconocido',
+};
 
 @Injectable({ providedIn: 'root' })
 export class PeachtreeService {
@@ -57,11 +164,7 @@ export class PeachtreeService {
 
   // ==================== EXPORT TO PEACHTREE / SAGE 50 ====================
 
-  async downloadChartCsv(
-    idcliente: string,
-    idcreador: string,
-    options: PeachtreeExportOptions = {}
-  ): Promise<void> {
+  async downloadChartCsv(idcliente: string, idcreador: string, options: PeachtreeExportOptions = {}): Promise<void> {
     const payload = {
       idcliente,
       idcreador,
@@ -79,11 +182,7 @@ export class PeachtreeService {
     }
   }
 
-  async downloadJournalCsv(
-    idcliente: string,
-    idcreador: string,
-    options: PeachtreeExportOptions = {}
-  ): Promise<void> {
+  async downloadJournalCsv(idcliente: string, idcreador: string, options: PeachtreeExportOptions = {}): Promise<void> {
     const payload = {
       idcliente,
       idcreador,
@@ -99,6 +198,21 @@ export class PeachtreeService {
       const csv = this.buildClientJournalCsv(options);
       this.triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'GENERAL.CSV');
     }
+  }
+
+  async downloadSalesCsv(idcliente: string, idcreador: string): Promise<void> {
+    const blob = await firstValueFrom(this.dataService.exportPeachtreeSalesCSV({ idcliente, idcreador }));
+    this.triggerDownload(blob, 'SALES.CSV');
+  }
+
+  async downloadPurchasesCsv(idcliente: string, idcreador: string): Promise<void> {
+    const blob = await firstValueFrom(this.dataService.exportPeachtreePurchasesCSV({ idcliente, idcreador }));
+    this.triggerDownload(blob, 'PURCHASE.CSV');
+  }
+
+  async downloadEmployeesCsv(idcliente: string, idcreador: string): Promise<void> {
+    const blob = await firstValueFrom(this.dataService.exportPeachtreeEmployeesCSV({ idcliente, idcreador }));
+    this.triggerDownload(blob, 'EMPLOYEE.CSV');
   }
 
   private triggerDownload(blob: Blob, fileName: string): void {
@@ -141,23 +255,11 @@ export class PeachtreeService {
     return 24;
   }
 
-  private buildLocalCatalog(
-    categories: Category[],
-    transactions: Transaction[],
-    bankAccountId = '10100',
-    bankAccountName = 'Caja y Bancos'
-  ) {
+  private buildLocalCatalog(categories: Category[], transactions: Transaction[], bankAccountId = '10100', bankAccountName = 'Caja y Bancos') {
     const cleanBankId = (bankAccountId || '10100').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 15) || '10100';
     const cleanBankName = (bankAccountName || 'Caja y Bancos').replace(/\r?\n/g, ' ').trim().slice(0, 60) || 'Caja y Bancos';
 
-    const prefix: Record<string, number> = {
-      Activo: 10000,
-      Pasivo: 20000,
-      Patrimonio: 30000,
-      Ingreso: 40000,
-      Costo: 50000,
-      Gasto: 60000,
-    };
+    const prefix: Record<string, number> = { Activo: 10000, Pasivo: 20000, Patrimonio: 30000, Ingreso: 40000, Costo: 50000, Gasto: 60000 };
     const seq: Record<string, number> = { Activo: 1, Pasivo: 1, Patrimonio: 1, Ingreso: 1, Costo: 1, Gasto: 1 };
     const usedIds = new Set<string>([cleanBankId]);
     const accounts: { accountId: string; description: string; accountType: number; tipo: string }[] = [
@@ -221,9 +323,7 @@ export class PeachtreeService {
   }
 
   private buildClientChartCsv(options: PeachtreeExportOptions): string {
-    const cats = options.fallbackCategories || [];
-    const txs = this.filterByDate(options.fallbackTransactions || [], options);
-    const catalog = this.buildLocalCatalog(cats, txs, options.bankAccountId, options.bankAccountName);
+    const catalog = this.buildLocalCatalog(options.fallbackCategories || [], this.filterByDate(options.fallbackTransactions || [], options), options.bankAccountId, options.bankAccountName);
     const lines = ['Account ID,Account Description,Account Type,Inactive'];
     for (const acc of catalog.accounts) {
       lines.push([this.csvEscape(acc.accountId), this.csvEscape(acc.description), String(acc.accountType), 'FALSE'].join(','));
@@ -232,11 +332,9 @@ export class PeachtreeService {
   }
 
   private buildClientJournalCsv(options: PeachtreeExportOptions): string {
-    const cats = options.fallbackCategories || [];
     const txs = this.filterByDate(options.fallbackTransactions || [], options);
-    const catalog = this.buildLocalCatalog(cats, txs, options.bankAccountId, options.bankAccountName);
+    const catalog = this.buildLocalCatalog(options.fallbackCategories || [], txs, options.bankAccountId, options.bankAccountName);
     const lines = ['Date,Reference,Date Clear in Bank Rec,Number of Distributions,G/L Account,Description,Amount,Job ID'];
-
     let seq = 1;
     for (const tx of txs) {
       const amount = Math.round(Number(tx.amount || 0) * 100) / 100;
@@ -245,7 +343,6 @@ export class PeachtreeService {
         (tx.idcategoria ? catalog.byCatId.get(String(tx.idcategoria)) : undefined) ||
         catalog.fallbackByTipo.get(tx.tipo || 'Gasto') ||
         { accountId: catalog.bankAccountId, tipo: tx.tipo || 'Gasto', description: tx.category || 'Movimiento' };
-
       const iso = String(tx.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
       const [y, m, d] = iso.split('-');
       const dateStr = y && m && d ? `${m}/${d}/${y}` : iso;
@@ -253,17 +350,9 @@ export class PeachtreeService {
       const desc = (tx.description || mapped.description || 'Movimiento contable').replace(/\r?\n/g, ' ').trim().slice(0, 160);
       const tipo = tx.tipo || mapped.tipo || 'Gasto';
       const isCreditNormal = tipo === 'Ingreso' || tipo === 'Pasivo' || tipo === 'Patrimonio';
-
       const dists = isCreditNormal
-        ? [
-            { gl: catalog.bankAccountId, amount },
-            { gl: mapped.accountId, amount: -amount },
-          ]
-        : [
-            { gl: mapped.accountId, amount },
-            { gl: catalog.bankAccountId, amount: -amount },
-          ];
-
+        ? [{ gl: catalog.bankAccountId, amount }, { gl: mapped.accountId, amount: -amount }]
+        : [{ gl: mapped.accountId, amount }, { gl: catalog.bankAccountId, amount: -amount }];
       for (const dl of dists) {
         const val = Object.is(dl.amount, -0) ? 0 : dl.amount;
         lines.push([this.csvEscape(dateStr), this.csvEscape(ref), '', '2', this.csvEscape(dl.gl), this.csvEscape(desc), val.toFixed(2), ''].join(','));
@@ -273,22 +362,29 @@ export class PeachtreeService {
     return lines.join('\r\n') + '\r\n';
   }
 
-  // ==================== IMPORT FROM PEACHTREE / SAGE 50 ====================
+  // ==================== UNIVERSAL PEACHTREE / SAGE 50 IMPORTER ====================
 
   async parsePeachtreeFiles(
     files: File[],
-    existingCategories: { id: string | number; nombre: string; tipo: string; codigo?: string | null }[]
+    existingCategories: { id: string | number; nombre: string; tipo: string; codigo?: string | null }[],
+    existingEmployees: { id?: string | number; nombre: string; apellido: string }[] = []
   ): Promise<PeachtreeParseResult> {
-    const filesDetected: { fileName: string; kind: 'chart' | 'journal' | 'unknown'; rows: number }[] = [];
-    const accountMap = new Map<string, ParsedPeachtreeAccount>();
-    const journalRawRows: {
-      dateIso: string;
-      reference: string;
-      numDist: number;
-      glAccount: string;
-      description: string;
-      amount: number;
-    }[] = [];
+    const filesDetected: { fileName: string; kind: PeachtreeFileKind; label: string; rows: number }[] = [];
+    const parsedFiles: { fileName: string; kind: PeachtreeFileKind; headers: string[]; dataRows: string[][] }[] = [];
+
+    for (const file of files) {
+      const table = await this.readFileToRows(file);
+      if (table.length < 2) {
+        filesDetected.push({ fileName: file.name, kind: 'unknown', label: FILE_KIND_LABELS.unknown, rows: 0 });
+        continue;
+      }
+      const headerIdx = this.findHeaderRowIndex(table);
+      const headers = table[headerIdx].map(h => this.normalizeHeader(h));
+      const dataRows = table.slice(headerIdx + 1).filter(r => r.some(c => String(c || '').trim() !== ''));
+      const kind = this.detectPeachtreeFileKind(headers, file.name);
+      filesDetected.push({ fileName: file.name, kind, label: FILE_KIND_LABELS[kind], rows: dataRows.length });
+      parsedFiles.push({ fileName: file.name, kind, headers, dataRows });
+    }
 
     const existingByCode = new Map<string, { id: string | number; nombre: string; tipo: string; codigo?: string | null }>();
     const existingByName = new Map<string, { id: string | number; nombre: string; tipo: string; codigo?: string | null }>();
@@ -297,40 +393,33 @@ export class PeachtreeService {
       if (c.nombre) existingByName.set(String(c.nombre).trim().toLowerCase(), c);
     }
 
-    for (const file of files) {
-      const table = await this.readFileToRows(file);
-      if (table.length < 2) {
-        filesDetected.push({ fileName: file.name, kind: 'unknown', rows: 0 });
-        continue;
-      }
+    const existingEmpNames = new Set<string>(
+      existingEmployees.map(e => `${e.nombre || ''} ${e.apellido || ''}`.trim().toLowerCase())
+    );
 
-      const headerIdx = this.findHeaderRowIndex(table);
-      const headers = table[headerIdx].map(h => this.normalizeHeader(h));
-      const dataRows = table.slice(headerIdx + 1).filter(r => r.some(c => String(c || '').trim() !== ''));
+    const accountMap = new Map<string, ParsedPeachtreeAccount>();
+    const customerMap = new Map<string, string>(); // customerId -> customerName
+    const vendorMap = new Map<string, string>(); // vendorId -> vendorName
+    const employeeMap = new Map<string, ParsedPeachtreeEmployee>(); // employeeId -> emp
 
-      const kind = this.detectPeachtreeFileKind(headers);
-      filesDetected.push({ fileName: file.name, kind, rows: dataRows.length });
+    // ===== PASS 1: Reference / Master Lists (CHART, CUSTOMER, VENDOR, EMPLOYEE) =====
+    for (const pf of parsedFiles) {
+      if (pf.kind === 'chart') {
+        const idxId = this.findCol(pf.headers, ['account id', 'account number', 'gl account', 'g/l account', 'codigo', 'account']);
+        const idxDesc = this.findCol(pf.headers, ['account description', 'description', 'account name', 'nombre']);
+        const idxType = this.findCol(pf.headers, ['account type', 'type', 'tipo']);
+        const idxInactive = this.findCol(pf.headers, ['inactive', 'inactivo', 'status']);
 
-      if (kind === 'chart') {
-        const idxId = this.findCol(headers, ['account id', 'account number', 'gl account', 'g/l account', 'codigo', 'account']);
-        const idxDesc = this.findCol(headers, ['account description', 'description', 'account name', 'nombre']);
-        const idxType = this.findCol(headers, ['account type', 'type', 'tipo']);
-        const idxInactive = this.findCol(headers, ['inactive', 'inactivo', 'status']);
-
-        for (const row of dataRows) {
-          const accountId = String(row[idxId] || '').trim();
-          const description = String(idxDesc >= 0 ? row[idxDesc] || '' : '').trim();
+        for (const row of pf.dataRows) {
+          const accountId = idxId >= 0 ? String(row[idxId] || '').trim() : '';
+          const description = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
           if (!accountId && !description) continue;
           const rawType = idxType >= 0 ? String(row[idxType] || '').trim() : '';
           const inactiveRaw = idxInactive >= 0 ? String(row[idxInactive] || '').trim().toLowerCase() : 'false';
           const inactive = inactiveRaw === 'true' || inactiveRaw === 'yes' || inactiveRaw === '1';
-
           const mapped = this.mapPeachtreeTypeToNox(rawType, accountId, description);
-          const alreadyExists =
-            existingByCode.has(accountId.toLowerCase()) ||
-            existingByName.has(description.toLowerCase());
-
-          accountMap.set(accountId.toLowerCase(), {
+          const alreadyExists = existingByCode.has(accountId.toLowerCase()) || existingByName.has(description.toLowerCase());
+          accountMap.set((accountId || description).toLowerCase(), {
             accountId: accountId || description.slice(0, 15),
             description: description || `Cuenta ${accountId}`,
             peachtreeTypeRaw: rawType || String(mapped.code ?? ''),
@@ -342,252 +431,630 @@ export class PeachtreeService {
             selected: !alreadyExists && !inactive,
           });
         }
-      } else if (kind === 'journal') {
-        const idxDate = this.findCol(headers, ['date', 'trx date', 'transaction date', 'fecha']);
-        const idxRef = this.findCol(headers, ['reference', 'ref', 'journal ref', 'referencia']);
-        const idxDist = this.findCol(headers, ['number of distributions', 'distributions', 'dist']);
-        const idxGl = this.findCol(headers, ['g/l account', 'gl account', 'account id', 'account number', 'cuenta']);
-        const idxDesc = this.findCol(headers, ['description', 'line description', 'memo', 'descripcion', 'descripción']);
-        const idxAmt = this.findCol(headers, ['amount', 'monto', 'valor']);
-        const idxDebit = this.findCol(headers, ['debit', 'debito', 'débito', 'debit amt']);
-        const idxCredit = this.findCol(headers, ['credit', 'credito', 'crédito', 'credit amt']);
+      } else if (pf.kind === 'customers') {
+        const idxId = this.findCol(pf.headers, ['customer id', 'id', 'codigo']);
+        const idxName = this.findCol(pf.headers, ['customer name', 'name', 'nombre', 'company']);
+        for (const row of pf.dataRows) {
+          const cid = idxId >= 0 ? String(row[idxId] || '').trim() : '';
+          const cname = idxName >= 0 ? String(row[idxName] || '').trim() : '';
+          if (cid && cname) customerMap.set(cid.toLowerCase(), cname);
+        }
+      } else if (pf.kind === 'vendors') {
+        const idxId = this.findCol(pf.headers, ['vendor id', 'id', 'codigo']);
+        const idxName = this.findCol(pf.headers, ['vendor name', 'name', 'nombre', 'company']);
+        for (const row of pf.dataRows) {
+          const vid = idxId >= 0 ? String(row[idxId] || '').trim() : '';
+          const vname = idxName >= 0 ? String(row[idxName] || '').trim() : '';
+          if (vid && vname) vendorMap.set(vid.toLowerCase(), vname);
+        }
+      } else if (pf.kind === 'employees') {
+        const idxId = this.findCol(pf.headers, ['employee id', 'emp id', 'id']);
+        const idxFull = this.findCol(pf.headers, ['employee name', 'name', 'nombre completo']);
+        const idxFirst = this.findCol(pf.headers, ['first name', 'nombre']);
+        const idxLast = this.findCol(pf.headers, ['last name', 'apellido']);
+        const idxTitle = this.findCol(pf.headers, ['title', 'employee type', 'position', 'cargo']);
+        const idxHire = this.findCol(pf.headers, ['hire date', 'date hired', 'fecha ingreso', 'fecha_ingreso']);
+        const idxSalary = this.findCol(pf.headers, ['salary', 'pay rate', 'hourly rate', 'rate 1', 'pay amount', 'salario', 'salario_base']);
+        const idxInactive = this.findCol(pf.headers, ['inactive', 'inactivo']);
 
-        for (const row of dataRows) {
-          const glAccount = idxGl >= 0 ? String(row[idxGl] || '').trim() : '';
-          if (!glAccount) continue;
-
-          let amount = 0;
-          if (idxAmt >= 0 && String(row[idxAmt] || '').trim() !== '') {
-            amount = this.parseAmount(row[idxAmt]);
-          } else {
-            const deb = idxDebit >= 0 ? this.parseAmount(row[idxDebit]) : 0;
-            const cred = idxCredit >= 0 ? this.parseAmount(row[idxCredit]) : 0;
-            amount = deb - cred;
+        for (const row of pf.dataRows) {
+          const empId = idxId >= 0 ? String(row[idxId] || '').trim() : '';
+          let first = idxFirst >= 0 ? String(row[idxFirst] || '').trim() : '';
+          let last = idxLast >= 0 ? String(row[idxLast] || '').trim() : '';
+          const full = idxFull >= 0 ? String(row[idxFull] || '').trim() : '';
+          if ((!first || !last) && full) {
+            const split = this.splitName(full);
+            first = first || split.first;
+            last = last || split.last;
           }
-          if (!amount || Math.abs(amount) < 0.001) continue;
+          if (!first && !full) continue;
+          if (!last) last = '-';
+          const cargo = idxTitle >= 0 ? String(row[idxTitle] || '').trim() : 'Colaborador';
+          const hireIso = idxHire >= 0 && String(row[idxHire] || '').trim()
+            ? this.parsePeachtreeDate(row[idxHire])
+            : new Date().toISOString().slice(0, 10);
+          const salario = Math.max(0, Math.round(this.parseAmount(idxSalary >= 0 ? row[idxSalary] : 0) * 100) / 100);
+          const inactiveRaw = idxInactive >= 0 ? String(row[idxInactive] || '').trim().toLowerCase() : 'false';
+          const inactive = inactiveRaw === 'true' || inactiveRaw === 'yes' || inactiveRaw === '1';
+          const fullLower = `${first} ${last}`.trim().toLowerCase();
+          const alreadyExists = existingEmpNames.has(fullLower);
 
-          const dateIso = this.parsePeachtreeDate(idxDate >= 0 ? row[idxDate] : '');
-          const reference = idxRef >= 0 ? String(row[idxRef] || '').trim() : '';
-          const numDist = idxDist >= 0 ? parseInt(String(row[idxDist] || '0'), 10) || 0 : 0;
-          const description = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
-
-          journalRawRows.push({
-            dateIso,
-            reference,
-            numDist,
-            glAccount,
-            description,
-            amount: Math.round(amount * 100) / 100,
+          const key = (empId || fullLower).toLowerCase();
+          employeeMap.set(key, {
+            employeeId: empId || `EMP-${employeeMap.size + 1}`,
+            nombre: first,
+            apellido: last,
+            cargo: cargo || 'Colaborador',
+            salario_base: salario,
+            fecha_ingreso: hireIso,
+            inactive,
+            alreadyExists,
+            selected: !alreadyExists && !inactive,
           });
         }
       }
     }
 
-    const groups: { key: string; ref: string; lines: typeof journalRawRows }[] = [];
-    const groupByKey = new Map<string, { key: string; ref: string; lines: typeof journalRawRows }>();
-
-    journalRawRows.forEach((line, idx) => {
-      const key = line.reference ? `${line.dateIso}__${line.reference}` : `${line.dateIso}__row_${idx}`;
-      let g = groupByKey.get(key);
-      if (!g) {
-        g = { key, ref: line.reference || `J-${idx + 1}`, lines: [] };
-        groupByKey.set(key, g);
-        groups.push(g);
-      }
-      g.lines.push(line);
-    });
-
+    // ===== PASS 2: Transactional Journals (GENERAL, SALES, RECEIPTS, PURCHASE, PAYMENTS, PRJ, ASSETS) =====
     const movements: ParsedPeachtreeMovement[] = [];
+    const invoices: ParsedPeachtreeInvoice[] = [];
+    const payables: ParsedPeachtreePayable[] = [];
+    const payrollPayments: ParsedPeachtreePayroll[] = [];
+    const fixedAssets: ParsedPeachtreeAsset[] = [];
     const unbalancedRefs: string[] = [];
     let skippedBankLines = 0;
+
+    const paidInvoiceNumbers = new Set<string>();
+    const paidBillNumbers = new Set<string>();
 
     const resolveAccountInfo = (glAccount: string) => {
       const key = glAccount.toLowerCase();
       const fromChart = accountMap.get(key);
       if (fromChart) {
-        return {
-          accountId: fromChart.accountId,
-          name: fromChart.description,
-          tipo: fromChart.noxTipo,
-          isCashOrBank: fromChart.isCashOrBank,
-        };
+        return { accountId: fromChart.accountId, name: fromChart.description, tipo: fromChart.noxTipo, isCashOrBank: fromChart.isCashOrBank };
       }
       const fromExisting = existingByCode.get(key);
       if (fromExisting) {
-        const tipo = (['Activo', 'Pasivo', 'Patrimonio', 'Ingreso', 'Costo', 'Gasto'].includes(fromExisting.tipo)
-          ? fromExisting.tipo
-          : 'Gasto') as NoxAccountTipo;
+        const tipo = (['Activo', 'Pasivo', 'Patrimonio', 'Ingreso', 'Costo', 'Gasto'].includes(fromExisting.tipo) ? fromExisting.tipo : 'Gasto') as NoxAccountTipo;
         const isCash = tipo === 'Activo' && /(caja|banco|efectivo|cash|bank)/i.test(fromExisting.nombre);
-        return {
-          accountId: String(fromExisting.codigo || glAccount),
-          name: fromExisting.nombre,
-          tipo,
-          isCashOrBank: isCash,
-        };
+        return { accountId: String(fromExisting.codigo || glAccount), name: fromExisting.nombre, tipo, isCashOrBank: isCash };
       }
       const inferred = this.mapPeachtreeTypeToNox('', glAccount, '');
-      return {
-        accountId: glAccount,
-        name: `Cuenta ${glAccount}`,
-        tipo: inferred.tipo,
-        isCashOrBank: inferred.isCashOrBank,
-      };
+      return { accountId: glAccount, name: `Cuenta ${glAccount}`, tipo: inferred.tipo, isCashOrBank: inferred.isCashOrBank };
     };
 
-    for (const g of groups) {
-      if (g.lines.length >= 2) {
-        const sum = Math.round(g.lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
-        if (Math.abs(sum) > 0.01) unbalancedRefs.push(g.ref);
+    const ensureDiscoveredAccount = (info: { accountId: string; name: string; tipo: NoxAccountTipo; isCashOrBank: boolean }) => {
+      const accKey = info.accountId.toLowerCase();
+      if (!accountMap.has(accKey) && !existingByCode.has(accKey) && !existingByName.has(info.name.toLowerCase())) {
+        accountMap.set(accKey, {
+          accountId: info.accountId,
+          description: info.name,
+          peachtreeTypeRaw: 'Auto',
+          peachtreeTypeCode: this.getPeachtreeTypeCode(info.tipo, info.name),
+          noxTipo: info.tipo,
+          isCashOrBank: info.isCashOrBank,
+          inactive: false,
+          alreadyExists: false,
+          selected: true,
+        });
       }
+    };
 
-      const enriched = g.lines.map(l => ({ line: l, info: resolveAccountInfo(l.glAccount) }));
-      const hasNonBank = enriched.some(e => !e.info.isCashOrBank);
-      const hasBank = enriched.some(e => e.info.isCashOrBank);
+    // First collect Receipts & Payments so we know which Sales/Purchase invoices were paid
+    for (const pf of parsedFiles) {
+      if (pf.kind === 'receipts') {
+        const idxDate = this.findCol(pf.headers, ['date', 'receipt date', 'fecha']);
+        const idxCustId = this.findCol(pf.headers, ['customer id']);
+        const idxCustName = this.findCol(pf.headers, ['customer name', 'name']);
+        const idxRef = this.findCol(pf.headers, ['reference', 'receipt number', 'deposit ticket id', 'ref']);
+        const idxApply = this.findCol(pf.headers, ['apply to invoice', 'invoice paid', 'invoice/cm #', 'invoice']);
+        const idxGl = this.findCol(pf.headers, ['g/l account', 'gl account', 'account id']);
+        const idxDesc = this.findCol(pf.headers, ['description', 'memo']);
+        const idxAmt = this.findCol(pf.headers, ['amount', 'receipt amount', 'monto']);
 
-      for (const item of enriched) {
-        if (g.lines.length >= 2 && hasBank && hasNonBank && item.info.isCashOrBank) {
-          skippedBankLines += 1;
-          continue;
-        }
+        for (const row of pf.dataRows) {
+          const applyInv = idxApply >= 0 ? String(row[idxApply] || '').trim() : '';
+          if (applyInv) paidInvoiceNumbers.add(applyInv.toLowerCase());
 
-        const isCreditNormal =
-          item.info.tipo === 'Ingreso' || item.info.tipo === 'Pasivo' || item.info.tipo === 'Patrimonio';
-        const noxMonto = Math.round((isCreditNormal ? -item.line.amount : item.line.amount) * 100) / 100;
+          const rawAmt = this.parseAmount(idxAmt >= 0 ? row[idxAmt] : 0);
+          if (Math.abs(rawAmt) < 0.01) continue;
+          const gl = idxGl >= 0 ? String(row[idxGl] || '').trim() : '40100';
+          const info = resolveAccountInfo(gl || '40100');
+          if (info.isCashOrBank) continue;
 
-        const accKey = item.info.accountId.toLowerCase();
-        if (!accountMap.has(accKey) && !existingByCode.has(accKey) && !existingByName.has(item.info.name.toLowerCase())) {
-          accountMap.set(accKey, {
-            accountId: item.info.accountId,
-            description: item.info.name,
-            peachtreeTypeRaw: 'Auto',
-            peachtreeTypeCode: this.getPeachtreeTypeCode(item.info.tipo, item.info.name),
-            noxTipo: item.info.tipo,
-            isCashOrBank: item.info.isCashOrBank,
-            inactive: false,
-            alreadyExists: false,
+          const cid = idxCustId >= 0 ? String(row[idxCustId] || '').trim() : '';
+          const cname = (idxCustName >= 0 ? String(row[idxCustName] || '').trim() : '') || customerMap.get(cid.toLowerCase()) || cid || 'Cliente';
+          const ref = idxRef >= 0 ? String(row[idxRef] || '').trim() : '';
+          const desc = (idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '') || `Cobro ${cname}${applyInv ? ' (' + applyInv + ')' : ''}`;
+          const amount = Math.round(Math.abs(rawAmt) * 100) / 100;
+
+          const accInfo = info.tipo === 'Ingreso' ? info : { accountId: '40100', name: 'Ingresos por Cobros (Peachtree)', tipo: 'Ingreso' as NoxAccountTipo, isCashOrBank: false };
+          ensureDiscoveredAccount(accInfo);
+
+          movements.push({
+            dateIso: this.parsePeachtreeDate(idxDate >= 0 ? row[idxDate] : ''),
+            reference: ref || applyInv,
+            accountId: accInfo.accountId,
+            accountName: accInfo.name,
+            description: desc,
+            tipo: 'Ingreso',
+            monto: amount,
+            source: 'RECEIPTS',
             selected: true,
           });
         }
+      } else if (pf.kind === 'payments') {
+        const idxDate = this.findCol(pf.headers, ['date', 'check date', 'fecha']);
+        const idxVendId = this.findCol(pf.headers, ['vendor id']);
+        const idxVendName = this.findCol(pf.headers, ['vendor name', 'payee', 'name']);
+        const idxRef = this.findCol(pf.headers, ['check/reference', 'check number', 'reference', 'ref']);
+        const idxApply = this.findCol(pf.headers, ['apply to invoice', 'invoice paid', 'invoice/cm #', 'invoice']);
+        const idxGl = this.findCol(pf.headers, ['g/l account', 'gl account', 'account id']);
+        const idxDesc = this.findCol(pf.headers, ['description', 'memo']);
+        const idxAmt = this.findCol(pf.headers, ['amount', 'payment amount', 'monto']);
 
-        movements.push({
-          dateIso: item.line.dateIso,
-          reference: item.line.reference,
-          accountId: item.info.accountId,
-          accountName: item.info.name,
-          description: item.line.description || item.info.name,
-          tipo: item.info.tipo,
-          monto: noxMonto,
-          selected: true,
+        for (const row of pf.dataRows) {
+          const applyBill = idxApply >= 0 ? String(row[idxApply] || '').trim() : '';
+          if (applyBill) paidBillNumbers.add(applyBill.toLowerCase());
+
+          const rawAmt = this.parseAmount(idxAmt >= 0 ? row[idxAmt] : 0);
+          if (Math.abs(rawAmt) < 0.01) continue;
+          const gl = idxGl >= 0 ? String(row[idxGl] || '').trim() : '60100';
+          const info = resolveAccountInfo(gl || '60100');
+          if (info.isCashOrBank) continue;
+
+          const vid = idxVendId >= 0 ? String(row[idxVendId] || '').trim() : '';
+          const vname = (idxVendName >= 0 ? String(row[idxVendName] || '').trim() : '') || vendorMap.get(vid.toLowerCase()) || vid || 'Proveedor';
+          const ref = idxRef >= 0 ? String(row[idxRef] || '').trim() : '';
+          const desc = (idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '') || `Pago a ${vname}${applyBill ? ' (' + applyBill + ')' : ''}`;
+          const amount = Math.round(Math.abs(rawAmt) * 100) / 100;
+          const tipo: NoxAccountTipo = info.tipo === 'Costo' || info.tipo === 'Activo' || info.tipo === 'Pasivo' ? info.tipo : 'Gasto';
+          const accInfo = { ...info, tipo };
+          ensureDiscoveredAccount(accInfo);
+
+          movements.push({
+            dateIso: this.parsePeachtreeDate(idxDate >= 0 ? row[idxDate] : ''),
+            reference: ref || applyBill,
+            accountId: accInfo.accountId,
+            accountName: accInfo.name,
+            description: desc,
+            tipo,
+            monto: amount,
+            source: 'PAYMENTS',
+            selected: true,
+          });
+        }
+      }
+    }
+
+    // Now parse GENERAL, SALES, PURCHASE, PRJ, ASSETS
+    for (const pf of parsedFiles) {
+      if (pf.kind === 'journal') {
+        const idxDate = this.findCol(pf.headers, ['date', 'trx date', 'transaction date', 'fecha']);
+        const idxRef = this.findCol(pf.headers, ['reference', 'ref', 'journal ref', 'referencia']);
+        const idxGl = this.findCol(pf.headers, ['g/l account', 'gl account', 'account id', 'account number', 'cuenta']);
+        const idxDesc = this.findCol(pf.headers, ['description', 'line description', 'memo', 'descripcion', 'descripción']);
+        const idxAmt = this.findCol(pf.headers, ['amount', 'monto', 'valor']);
+        const idxDebit = this.findCol(pf.headers, ['debit', 'debito', 'débito', 'debit amt']);
+        const idxCredit = this.findCol(pf.headers, ['credit', 'credito', 'crédito', 'credit amt']);
+
+        const groups: { key: string; ref: string; lines: { dateIso: string; ref: string; gl: string; desc: string; amount: number }[] }[] = [];
+        const groupMap = new Map<string, { key: string; ref: string; lines: { dateIso: string; ref: string; gl: string; desc: string; amount: number }[] }>();
+
+        pf.dataRows.forEach((row, idx) => {
+          const gl = idxGl >= 0 ? String(row[idxGl] || '').trim() : '';
+          if (!gl) return;
+          let amount = 0;
+          if (idxAmt >= 0 && String(row[idxAmt] || '').trim() !== '') {
+            amount = this.parseAmount(row[idxAmt]);
+          } else {
+            amount = (idxDebit >= 0 ? this.parseAmount(row[idxDebit]) : 0) - (idxCredit >= 0 ? this.parseAmount(row[idxCredit]) : 0);
+          }
+          if (Math.abs(amount) < 0.001) return;
+          const dateIso = this.parsePeachtreeDate(idxDate >= 0 ? row[idxDate] : '');
+          const ref = idxRef >= 0 ? String(row[idxRef] || '').trim() : '';
+          const desc = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
+          const key = ref ? `${dateIso}__${ref}` : `${dateIso}__row_${idx}`;
+          let g = groupMap.get(key);
+          if (!g) {
+            g = { key, ref: ref || `J-${idx + 1}`, lines: [] };
+            groupMap.set(key, g);
+            groups.push(g);
+          }
+          g.lines.push({ dateIso, ref, gl, desc, amount: Math.round(amount * 100) / 100 });
+        });
+
+        for (const g of groups) {
+          if (g.lines.length >= 2) {
+            const sum = Math.round(g.lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
+            if (Math.abs(sum) > 0.01) unbalancedRefs.push(g.ref);
+          }
+          const enriched = g.lines.map(l => ({ line: l, info: resolveAccountInfo(l.gl) }));
+          const hasBank = enriched.some(e => e.info.isCashOrBank);
+          const hasNonBank = enriched.some(e => !e.info.isCashOrBank);
+
+          for (const item of enriched) {
+            if (g.lines.length >= 2 && hasBank && hasNonBank && item.info.isCashOrBank) {
+              skippedBankLines += 1;
+              continue;
+            }
+            const isCreditNormal = item.info.tipo === 'Ingreso' || item.info.tipo === 'Pasivo' || item.info.tipo === 'Patrimonio';
+            const noxMonto = Math.round((isCreditNormal ? -item.line.amount : item.line.amount) * 100) / 100;
+            ensureDiscoveredAccount(item.info);
+            movements.push({
+              dateIso: item.line.dateIso,
+              reference: item.line.ref,
+              accountId: item.info.accountId,
+              accountName: item.info.name,
+              description: item.line.desc || item.info.name,
+              tipo: item.info.tipo,
+              monto: noxMonto,
+              source: 'GENERAL',
+              selected: true,
+            });
+          }
+        }
+      } else if (pf.kind === 'sales') {
+        const idxCustId = this.findCol(pf.headers, ['customer id']);
+        const idxCustName = this.findCol(pf.headers, ['customer name', 'customer', 'cliente']);
+        const idxInv = this.findCol(pf.headers, ['invoice/cm #', 'invoice #', 'invoice number', 'factura', 'reference']);
+        const idxDate = this.findCol(pf.headers, ['date', 'invoice date', 'fecha']);
+        const idxDue = this.findCol(pf.headers, ['due date', 'ship by', 'fecha vencimiento']);
+        const idxDesc = this.findCol(pf.headers, ['description', 'item id', 'concepto']);
+        const idxTax = this.findCol(pf.headers, ['tax type', 'sales tax']);
+        const idxAmt = this.findCol(pf.headers, ['amount', 'line amount', 'subtotal', 'total']);
+        const idxArAmt = this.findCol(pf.headers, ['a/r amount', 'ar amount']);
+
+        const grouped = new Map<string, {
+          invoiceNumber: string;
+          customerId: string;
+          customerName: string;
+          dateIso: string;
+          dueIso: string;
+          descs: string[];
+          subtotal: number;
+          taxAmt: number;
+          arTotal: number;
+        }>();
+
+        pf.dataRows.forEach((row, idx) => {
+          const cid = idxCustId >= 0 ? String(row[idxCustId] || '').trim() : '';
+          const cname = (idxCustName >= 0 ? String(row[idxCustName] || '').trim() : '') || customerMap.get(cid.toLowerCase()) || cid || 'Cliente';
+          const invNum = (idxInv >= 0 ? String(row[idxInv] || '').trim() : '') || `SAL-${idx + 1}`;
+          const dateIso = this.parsePeachtreeDate(idxDate >= 0 ? row[idxDate] : '');
+          const dueIso = idxDue >= 0 && String(row[idxDue] || '').trim()
+            ? this.parsePeachtreeDate(row[idxDue])
+            : this.addDaysIso(dateIso, 30);
+          const desc = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
+          const rawAmt = this.parseAmount(idxAmt >= 0 ? row[idxAmt] : 0);
+          const arAmt = idxArAmt >= 0 ? this.parseAmount(row[idxArAmt]) : 0;
+          const taxFlag = idxTax >= 0 ? String(row[idxTax] || '').trim().toLowerCase() : '';
+          const isTaxLine = /(tax|itbms|iva|impuesto)/i.test(desc) || taxFlag === '0' && /(tax|itbms|iva)/i.test(desc);
+
+          const key = `${cid.toLowerCase()}__${invNum.toLowerCase()}`;
+          let g = grouped.get(key);
+          if (!g) {
+            g = { invoiceNumber: invNum, customerId: cid, customerName: cname, dateIso, dueIso, descs: [], subtotal: 0, taxAmt: 0, arTotal: Math.abs(arAmt) };
+            grouped.set(key, g);
+          }
+          if (arAmt && !g.arTotal) g.arTotal = Math.abs(arAmt);
+          const absLine = Math.abs(rawAmt);
+          if (isTaxLine) {
+            g.taxAmt += absLine;
+          } else {
+            g.subtotal += absLine;
+            if (desc && !g.descs.includes(desc)) g.descs.push(desc);
+          }
+        });
+
+        for (const g of Array.from(grouped.values())) {
+          const subtotal = Math.round((g.subtotal || g.arTotal) * 100) / 100;
+          if (subtotal <= 0) continue;
+          const taxAmt = Math.round(g.taxAmt * 100) / 100;
+          const ivaPct = taxAmt > 0 && subtotal > 0 ? Math.round((taxAmt / subtotal) * 1000) / 10 : 0;
+          const total = Math.round((subtotal + taxAmt) * 100) / 100;
+          const concepto = `${g.invoiceNumber}${g.descs.length > 0 ? ' · ' + g.descs.slice(0, 2).join(', ') : ''}`.slice(0, 200);
+          invoices.push({
+            invoiceNumber: g.invoiceNumber,
+            customerId: g.customerId,
+            cliente_final: g.customerName,
+            concepto,
+            fecha_emision: g.dateIso,
+            fecha_vencimiento: g.dueIso,
+            subtotal,
+            iva_porcentaje: ivaPct,
+            total,
+            paidByReceipt: paidInvoiceNumbers.has(g.invoiceNumber.toLowerCase()),
+            selected: true,
+          });
+        }
+      } else if (pf.kind === 'purchases') {
+        const idxVendId = this.findCol(pf.headers, ['vendor id']);
+        const idxVendName = this.findCol(pf.headers, ['vendor name', 'vendor', 'proveedor']);
+        const idxInv = this.findCol(pf.headers, ['invoice/cm #', 'invoice #', 'invoice number', 'factura', 'reference']);
+        const idxDate = this.findCol(pf.headers, ['date', 'invoice date', 'fecha']);
+        const idxDue = this.findCol(pf.headers, ['due date', 'fecha vencimiento']);
+        const idxDesc = this.findCol(pf.headers, ['description', 'item id', 'observacion']);
+        const idxAmt = this.findCol(pf.headers, ['amount', 'line amount', 'monto', 'total']);
+
+        const grouped = new Map<string, {
+          vendorId: string;
+          proveedor: string;
+          factura: string;
+          dateIso: string;
+          dueIso: string;
+          descs: string[];
+          monto: number;
+        }>();
+
+        pf.dataRows.forEach((row, idx) => {
+          const vid = idxVendId >= 0 ? String(row[idxVendId] || '').trim() : '';
+          const vname = (idxVendName >= 0 ? String(row[idxVendName] || '').trim() : '') || vendorMap.get(vid.toLowerCase()) || vid || 'Proveedor';
+          const invNum = (idxInv >= 0 ? String(row[idxInv] || '').trim() : '') || `PUR-${idx + 1}`;
+          const dateIso = this.parsePeachtreeDate(idxDate >= 0 ? row[idxDate] : '');
+          const dueIso = idxDue >= 0 && String(row[idxDue] || '').trim()
+            ? this.parsePeachtreeDate(row[idxDue])
+            : this.addDaysIso(dateIso, 30);
+          const desc = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
+          const amt = Math.abs(this.parseAmount(idxAmt >= 0 ? row[idxAmt] : 0));
+
+          const key = `${vid.toLowerCase()}__${invNum.toLowerCase()}`;
+          let g = grouped.get(key);
+          if (!g) {
+            g = { vendorId: vid, proveedor: vname, factura: invNum, dateIso, dueIso, descs: [], monto: 0 };
+            grouped.set(key, g);
+          }
+          g.monto += amt;
+          if (desc && !g.descs.includes(desc)) g.descs.push(desc);
+        });
+
+        const todayIso = new Date().toISOString().slice(0, 10);
+        for (const g of Array.from(grouped.values())) {
+          const monto = Math.round(g.monto * 100) / 100;
+          if (monto <= 0) continue;
+          const isPaid = paidBillNumbers.has(g.factura.toLowerCase());
+          const pagado = isPaid ? monto : 0;
+          const saldo = isPaid ? 0 : monto;
+          const estado: 'Pendiente' | 'Pagada' | 'Vencida' = isPaid ? 'Pagada' : (g.dueIso < todayIso ? 'Vencida' : 'Pendiente');
+          payables.push({
+            vendorId: g.vendorId,
+            proveedor: g.proveedor,
+            factura: g.factura,
+            fecha_emision: g.dateIso,
+            fecha_vencimiento: g.dueIso,
+            monto,
+            pagado,
+            saldo,
+            estado,
+            observacion: g.descs.slice(0, 2).join(', ') || `Importado de Peachtree PURCHASE.CSV`,
+            selected: true,
+          });
+        }
+      } else if (pf.kind === 'payroll') {
+        const idxEmpId = this.findCol(pf.headers, ['employee id', 'emp id']);
+        const idxEmpName = this.findCol(pf.headers, ['employee name', 'empleado', 'name']);
+        const idxCheck = this.findCol(pf.headers, ['check number', 'reference', 'check/reference']);
+        const idxDate = this.findCol(pf.headers, ['date', 'check date', 'pay date', 'fecha']);
+        const idxStart = this.findCol(pf.headers, ['pay period start', 'period start', 'periodo inicio']);
+        const idxEnd = this.findCol(pf.headers, ['pay period end', 'period end', 'periodo fin']);
+        const idxField = this.findCol(pf.headers, ['payroll field', 'field name', 'description', 'line description']);
+        const idxGross = this.findCol(pf.headers, ['gross', 'gross pay', 'salario bruto']);
+        const idxDed = this.findCol(pf.headers, ['deductions', 'deducciones', 'taxes']);
+        const idxNet = this.findCol(pf.headers, ['net', 'net pay', 'salario neto']);
+        const idxAmt = this.findCol(pf.headers, ['amount', 'monto']);
+
+        const grouped = new Map<string, {
+          employeeId: string;
+          employeeName: string;
+          checkNumber: string;
+          dateIso: string;
+          startIso: string;
+          endIso: string;
+          gross: number;
+          ded: number;
+          net: number;
+        }>();
+
+        pf.dataRows.forEach((row, idx) => {
+          const empId = idxEmpId >= 0 ? String(row[idxEmpId] || '').trim() : '';
+          const empFromList = employeeMap.get(empId.toLowerCase());
+          const empName = (idxEmpName >= 0 ? String(row[idxEmpName] || '').trim() : '') ||
+            (empFromList ? `${empFromList.nombre} ${empFromList.apellido}`.trim() : empId || `Empleado ${idx + 1}`);
+          const check = (idxCheck >= 0 ? String(row[idxCheck] || '').trim() : '') || `PRJ-${idx + 1}`;
+          const dateIso = this.parsePeachtreeDate(idxDate >= 0 ? row[idxDate] : '');
+          const startIso = idxStart >= 0 && String(row[idxStart] || '').trim() ? this.parsePeachtreeDate(row[idxStart]) : this.addDaysIso(dateIso, -14);
+          const endIso = idxEnd >= 0 && String(row[idxEnd] || '').trim() ? this.parsePeachtreeDate(row[idxEnd]) : dateIso;
+
+          const key = `${(empId || empName).toLowerCase()}__${check.toLowerCase()}__${dateIso}`;
+          let g = grouped.get(key);
+          if (!g) {
+            g = { employeeId: empId, employeeName: empName, checkNumber: check, dateIso, startIso, endIso, gross: 0, ded: 0, net: 0 };
+            grouped.set(key, g);
+          }
+
+          if (idxGross >= 0 || idxNet >= 0) {
+            const gr = idxGross >= 0 ? Math.abs(this.parseAmount(row[idxGross])) : 0;
+            const dd = idxDed >= 0 ? Math.abs(this.parseAmount(row[idxDed])) : 0;
+            const nt = idxNet >= 0 ? Math.abs(this.parseAmount(row[idxNet])) : 0;
+            g.gross += gr || (nt + dd);
+            g.ded += dd || Math.max(0, gr - nt);
+            g.net += nt || Math.max(0, gr - dd);
+          } else if (idxAmt >= 0) {
+            const amt = this.parseAmount(row[idxAmt]);
+            const fld = idxField >= 0 ? String(row[idxField] || '').toLowerCase() : '';
+            if (/(net|cash|bank|checking)/.test(fld)) {
+              g.net += Math.abs(amt);
+            } else if (/(tax|soc|seguro|edu|isr|deduc|withhold|ss|med|fed|state|retenc)/.test(fld) || amt < 0) {
+              if (!/(cash|bank|checking)/.test(fld)) g.ded += Math.abs(amt);
+            } else if (amt > 0) {
+              g.gross += amt;
+            }
+          }
+        });
+
+        for (const g of Array.from(grouped.values())) {
+          const bruto = Math.round((g.gross || (g.net + g.ded)) * 100) / 100;
+          if (bruto <= 0) continue;
+          const ded = Math.round((g.ded || Math.max(0, bruto - g.net)) * 100) / 100;
+          const neto = Math.round((g.net || Math.max(0, bruto - ded)) * 100) / 100;
+
+          // Ensure employee exists in employeeMap if not yet present
+          const empKey = (g.employeeId || g.employeeName).toLowerCase();
+          if (!employeeMap.has(empKey) && !existingEmpNames.has(g.employeeName.toLowerCase())) {
+            const split = this.splitName(g.employeeName);
+            employeeMap.set(empKey, {
+              employeeId: g.employeeId || `EMP-${employeeMap.size + 1}`,
+              nombre: split.first,
+              apellido: split.last || '-',
+              cargo: 'Colaborador (Peachtree)',
+              salario_base: bruto,
+              fecha_ingreso: g.startIso,
+              inactive: false,
+              alreadyExists: false,
+              selected: true,
+            });
+          }
+
+          payrollPayments.push({
+            employeeId: g.employeeId,
+            employeeName: g.employeeName,
+            checkNumber: g.checkNumber,
+            periodo_inicio: g.startIso,
+            periodo_fin: g.endIso,
+            fecha_pago: g.dateIso,
+            salario_bruto: bruto,
+            deducciones: ded,
+            salario_neto: neto,
+            reflejarEnContabilidad: false, // avoid double counting if GENERAL.CSV is also imported
+            selected: true,
+          });
+        }
+      } else if (pf.kind === 'assets') {
+        const idxCode = this.findCol(pf.headers, ['asset id', 'item id', 'codigo', 'id']);
+        const idxDesc = this.findCol(pf.headers, ['description', 'asset description', 'item description', 'descripcion', 'name']);
+        const idxDate = this.findCol(pf.headers, ['purchase date', 'acquisition date', 'date', 'fecha']);
+        const idxCost = this.findCol(pf.headers, ['cost', 'last unit cost', 'unit cost', 'purchase price', 'costo', 'price']);
+        const idxSalvage = this.findCol(pf.headers, ['salvage', 'residual', 'valor residual']);
+        const idxLife = this.findCol(pf.headers, ['useful life', 'life', 'vida util']);
+        const idxDep = this.findCol(pf.headers, ['accumulated depreciation', 'depreciation', 'depreciacion acumulada']);
+
+        pf.dataRows.forEach((row, idx) => {
+          const desc = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
+          const cost = Math.round(Math.abs(this.parseAmount(idxCost >= 0 ? row[idxCost] : 0)) * 100) / 100;
+          if (!desc || cost <= 0) return;
+          const code = (idxCode >= 0 ? String(row[idxCode] || '').trim() : '') || `AF-${idx + 1}`;
+          fixedAssets.push({
+            codigo: code,
+            descripcion: desc,
+            fecha_adquisicion: idxDate >= 0 && String(row[idxDate] || '').trim() ? this.parsePeachtreeDate(row[idxDate]) : new Date().toISOString().slice(0, 10),
+            costo: cost,
+            valor_residual: Math.max(0, Math.round(this.parseAmount(idxSalvage >= 0 ? row[idxSalvage] : 0) * 100) / 100),
+            vida_util: Math.max(1, parseInt(String(idxLife >= 0 ? row[idxLife] : '5'), 10) || 5),
+            depreciacion_acumulada: Math.max(0, Math.round(this.parseAmount(idxDep >= 0 ? row[idxDep] : 0) * 100) / 100),
+            selected: true,
+          });
         });
       }
     }
 
-    const accounts = Array.from(accountMap.values()).sort((a, b) =>
-      a.accountId.localeCompare(b.accountId, undefined, { numeric: true })
-    );
+    const accounts = Array.from(accountMap.values()).sort((a, b) => a.accountId.localeCompare(b.accountId, undefined, { numeric: true }));
+    const employees = Array.from(employeeMap.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
 
-    const newAccCount = accounts.filter(a => !a.alreadyExists && !a.inactive).length;
     const summaryParts: string[] = [];
-    if (accounts.length > 0) summaryParts.push(`${accounts.length} cuentas detectadas (${newAccCount} nuevas)`);
-    if (movements.length > 0) summaryParts.push(`${movements.length} asientos listos para importar`);
-    if (skippedBankLines > 0) summaryParts.push(`${skippedBankLines} contrapartidas de Caja/Banco deduplicadas automáticamente`);
-    if (unbalancedRefs.length > 0) summaryParts.push(`${unbalancedRefs.length} referencia(s) descuadradas en el archivo origen`);
+    if (accounts.length > 0) summaryParts.push(`${accounts.length} cuentas (${accounts.filter(a => !a.alreadyExists && !a.inactive).length} nuevas)`);
+    if (movements.length > 0) summaryParts.push(`${movements.length} asientos`);
+    if (invoices.length > 0) summaryParts.push(`${invoices.length} facturas CxC`);
+    if (payables.length > 0) summaryParts.push(`${payables.length} facturas CxP`);
+    if (employees.length > 0) summaryParts.push(`${employees.length} empleados`);
+    if (payrollPayments.length > 0) summaryParts.push(`${payrollPayments.length} pagos de planilla`);
+    if (fixedAssets.length > 0) summaryParts.push(`${fixedAssets.length} activos fijos`);
+    if (customerMap.size > 0) summaryParts.push(`${customerMap.size} clientes cruzados`);
+    if (vendorMap.size > 0) summaryParts.push(`${vendorMap.size} proveedores cruzados`);
+    if (skippedBankLines > 0) summaryParts.push(`${skippedBankLines} contrapartidas de Caja/Banco deduplicadas`);
 
     return {
       filesDetected,
       accounts,
       movements,
+      invoices,
+      payables,
+      employees,
+      payrollPayments,
+      fixedAssets,
+      customersResolved: customerMap.size,
+      vendorsResolved: vendorMap.size,
       skippedBankLines,
       unbalancedRefs,
       summary: summaryParts.length > 0 ? summaryParts.join(' · ') : 'No se reconocieron columnas de Peachtree / Sage 50.',
     };
   }
 
-  async importToNox(
+  async importAllToNox(
     idcliente: string,
     idcreador: string,
-    accounts: ParsedPeachtreeAccount[],
-    movements: ParsedPeachtreeMovement[]
+    parsed: PeachtreeParseResult
   ): Promise<PeachtreeImportResult> {
+    const result: PeachtreeImportResult = {
+      categoriesCreated: 0,
+      movementsImported: 0,
+      invoicesImported: 0,
+      payablesImported: 0,
+      employeesCreated: 0,
+      payrollImported: 0,
+      assetsImported: 0,
+    };
+
+    // 1. Categories
     const fetchCats = async () => {
       const resp = await firstValueFrom(this.dataService.gettype({ idcliente, idcreador }));
       const raw: any[] = resp?.ok && Array.isArray(resp.data) ? resp.data : [];
       return raw
         .filter(c => String(c.tipo || '') !== 'Grupo')
-        .map(c => ({
-          id: String(c.id),
-          nombre: String(c.nombre || ''),
-          tipo: String(c.tipo || 'Gasto'),
-          codigo: c.codigo ? String(c.codigo) : null,
-        }));
+        .map(c => ({ id: String(c.id), nombre: String(c.nombre || ''), tipo: String(c.tipo || 'Gasto'), codigo: c.codigo ? String(c.codigo) : null }));
     };
 
     let existingCats = await fetchCats();
     const hasCat = (code: string, name: string) =>
       existingCats.find(
-        c =>
-          (c.codigo && code && c.codigo.trim().toLowerCase() === code.trim().toLowerCase()) ||
+        c => (c.codigo && code && c.codigo.trim().toLowerCase() === code.trim().toLowerCase()) ||
           c.nombre.trim().toLowerCase() === name.trim().toLowerCase()
       );
 
-    const toCreateMap = new Map<string, { codigo: string; nombre: string; tipo: NoxAccountTipo }>();
-    for (const acc of accounts) {
+    const toCreateCats = new Map<string, { codigo: string; nombre: string; tipo: NoxAccountTipo }>();
+    for (const acc of parsed.accounts) {
       if (acc.selected && !hasCat(acc.accountId, acc.description)) {
-        toCreateMap.set(acc.accountId.toLowerCase(), {
-          codigo: acc.accountId,
-          nombre: acc.description,
-          tipo: acc.noxTipo,
-        });
+        toCreateCats.set(acc.accountId.toLowerCase(), { codigo: acc.accountId, nombre: acc.description, tipo: acc.noxTipo });
       }
     }
-    for (const mov of movements) {
-      if (!mov.selected) continue;
-      if (!hasCat(mov.accountId, mov.accountName) && !toCreateMap.has(mov.accountId.toLowerCase())) {
-        toCreateMap.set(mov.accountId.toLowerCase(), {
-          codigo: mov.accountId,
-          nombre: mov.accountName,
-          tipo: mov.tipo,
-        });
+    for (const mov of parsed.movements) {
+      if (mov.selected && !hasCat(mov.accountId, mov.accountName) && !toCreateCats.has(mov.accountId.toLowerCase())) {
+        toCreateCats.set(mov.accountId.toLowerCase(), { codigo: mov.accountId, nombre: mov.accountName, tipo: mov.tipo });
       }
     }
 
-    let categoriesCreated = 0;
-    for (const item of Array.from(toCreateMap.values())) {
+    for (const item of Array.from(toCreateCats.values())) {
       try {
-        await firstValueFrom(
-          this.dataService.insertarcategoria({
-            idcliente,
-            idcreador,
-            nombre: item.nombre,
-            tipo: item.tipo,
-            codigo: item.codigo,
-          })
-        );
-        categoriesCreated += 1;
+        await firstValueFrom(this.dataService.insertarcategoria({ idcliente, idcreador, nombre: item.nombre, tipo: item.tipo, codigo: item.codigo }));
+        result.categoriesCreated += 1;
       } catch {
         // continue
       }
     }
+    if (result.categoriesCreated > 0) existingCats = await fetchCats();
 
-    if (categoriesCreated > 0) {
-      existingCats = await fetchCats();
-    }
-
-    const selectedMovs = movements.filter(m => m.selected);
+    // 2. Movements (bulk)
+    const selectedMovs = parsed.movements.filter(m => m.selected);
     const payloadMovs: { idcategoria: string; descripcion: string; monto: number; tipo: string; fecha: string }[] = [];
-
     for (const mov of selectedMovs) {
       const cat =
         existingCats.find(c => c.codigo && c.codigo.trim().toLowerCase() === mov.accountId.trim().toLowerCase()) ||
         existingCats.find(c => c.nombre.trim().toLowerCase() === mov.accountName.trim().toLowerCase()) ||
         existingCats.find(c => c.tipo === mov.tipo) ||
         existingCats[0];
-
       if (!cat) continue;
       const descWithRef = mov.reference && !mov.description.includes(mov.reference)
         ? `${mov.description} [${mov.reference}]`
         : mov.description;
-
       payloadMovs.push({
         idcategoria: cat.id,
         descripcion: descWithRef.slice(0, 240),
@@ -596,25 +1063,138 @@ export class PeachtreeService {
         fecha: mov.dateIso,
       });
     }
-
-    let movementsImported = 0;
-    const chunkSize = 150;
-    for (let i = 0; i < payloadMovs.length; i += chunkSize) {
-      const chunk = payloadMovs.slice(i, i + chunkSize);
-      const resp = await firstValueFrom(
-        this.dataService.insertarmovimientosbulk({
-          idcliente,
-          idcreador,
-          movimientos: chunk,
-        })
-      );
-      if (resp?.ok) movementsImported += chunk.length;
+    for (let i = 0; i < payloadMovs.length; i += 150) {
+      const chunk = payloadMovs.slice(i, i + 150);
+      const resp = await firstValueFrom(this.dataService.insertarmovimientosbulk({ idcliente, idcreador, movimientos: chunk }));
+      if (resp?.ok) result.movementsImported += chunk.length;
     }
 
-    return { categoriesCreated, movementsImported };
+    // 3. Invoices (CxC)
+    for (const inv of parsed.invoices.filter(i => i.selected)) {
+      try {
+        const resp = await firstValueFrom(this.dataService.crearFactura({
+          idcliente,
+          idcreador,
+          cliente_final: inv.cliente_final,
+          concepto: inv.concepto,
+          fecha_emision: inv.fecha_emision,
+          fecha_vencimiento: inv.fecha_vencimiento,
+          subtotal: inv.subtotal,
+          iva_porcentaje: inv.iva_porcentaje,
+        }));
+        if (resp?.ok) {
+          result.invoicesImported += 1;
+          if (inv.paidByReceipt && resp.id) {
+            try {
+              await firstValueFrom(this.dataService.marcarFacturaPagada({ id: resp.id, fecha_pago: inv.fecha_emision }));
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } catch {
+        // continue
+      }
+    }
+
+    // 4. Payables (CxP)
+    for (const cxp of parsed.payables.filter(p => p.selected)) {
+      try {
+        const resp = await firstValueFrom(this.dataService.crearCxp({
+          idcliente,
+          idcreador,
+          proveedor: cxp.proveedor,
+          factura: cxp.factura,
+          fecha_emision: cxp.fecha_emision,
+          fecha_vencimiento: cxp.fecha_vencimiento,
+          monto: cxp.monto,
+          pagado: cxp.pagado,
+          saldo: cxp.saldo,
+          estado: cxp.estado,
+          observacion: cxp.observacion,
+        }));
+        if (resp?.ok) result.payablesImported += 1;
+      } catch {
+        // continue
+      }
+    }
+
+    // 5. Employees + 6. Payroll Payments
+    const selectedEmps = parsed.employees.filter(e => e.selected && !e.alreadyExists);
+    const selectedPayrolls = parsed.payrollPayments.filter(p => p.selected);
+    if (selectedEmps.length > 0 || selectedPayrolls.length > 0) {
+      for (const emp of selectedEmps) {
+        try {
+          const resp = await firstValueFrom(this.dataService.crearEmpleado({
+            idcliente,
+            idcreador,
+            nombre: emp.nombre,
+            apellido: emp.apellido || '-',
+            cargo: emp.cargo,
+            salario_base: emp.salario_base,
+            fecha_ingreso: emp.fecha_ingreso,
+          }));
+          if (resp?.ok) result.employeesCreated += 1;
+        } catch {
+          // continue
+        }
+      }
+
+      if (selectedPayrolls.length > 0) {
+        const empResp = await firstValueFrom(this.dataService.getEmpleados({ idcliente, idcreador }));
+        const dbEmps: any[] = empResp?.ok && Array.isArray(empResp.data) ? empResp.data : [];
+
+        for (const pr of selectedPayrolls) {
+          const targetLower = pr.employeeName.trim().toLowerCase();
+          const match = dbEmps.find(e => `${e.nombre || ''} ${e.apellido || ''}`.trim().toLowerCase() === targetLower) ||
+            dbEmps.find(e => targetLower.includes(String(e.nombre || '').toLowerCase())) ||
+            dbEmps[0];
+          if (!match?.id) continue;
+          try {
+            const resp = await firstValueFrom(this.dataService.registrarPagoNomina({
+              idempleado: match.id,
+              idcliente,
+              idcreador,
+              periodo_inicio: pr.periodo_inicio,
+              periodo_fin: pr.periodo_fin,
+              salario_bruto: pr.salario_bruto,
+              deducciones: pr.deducciones,
+              fecha_pago: pr.fecha_pago,
+              reflejarEnContabilidad: pr.reflejarEnContabilidad,
+            }));
+            if (resp?.ok) result.payrollImported += 1;
+          } catch {
+            // continue
+          }
+        }
+      }
+    }
+
+    // 7. Fixed Assets
+    for (const af of parsed.fixedAssets.filter(a => a.selected)) {
+      try {
+        const resp = await firstValueFrom(this.dataService.crearActivoFijo({
+          idcliente,
+          idcreador,
+          codigo: af.codigo,
+          descripcion: af.descripcion,
+          fecha_adquisicion: af.fecha_adquisicion,
+          costo: af.costo,
+          valor_residual: af.valor_residual,
+          vida_util: af.vida_util,
+          depreciacion_acumulada: af.depreciacion_acumulada,
+          estado: 'En uso',
+        }));
+        if (resp?.ok) result.assetsImported += 1;
+      } catch {
+        // continue
+      }
+    }
+
+    return result;
   }
 
-  // ==================== PARSING HELPERS ====================
+  // ==================== PARSING & DETECTION HELPERS ====================
 
   private async readFileToRows(file: File): Promise<string[][]> {
     const ext = file.name.toLowerCase();
@@ -650,20 +1230,15 @@ export class PeachtreeService {
           field += ch;
         }
       } else {
-        if (ch === '"') {
-          inQuotes = true;
-        } else if (ch === ',') {
-          row.push(field);
-          field = '';
-        } else if (ch === '\r' || ch === '\n') {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ',') { row.push(field); field = ''; }
+        else if (ch === '\r' || ch === '\n') {
           if (ch === '\r' && text[i + 1] === '\n') i += 1;
           row.push(field);
           if (row.some(c => c.trim() !== '')) rows.push(row);
           row = [];
           field = '';
-        } else {
-          field += ch;
-        }
+        } else field += ch;
       }
     }
     if (field.length > 0 || row.length > 0) {
@@ -676,7 +1251,11 @@ export class PeachtreeService {
   private findHeaderRowIndex(table: string[][]): number {
     for (let i = 0; i < Math.min(8, table.length); i++) {
       const norm = table[i].map(c => this.normalizeHeader(c));
-      if (norm.some(h => h.includes('account id') || h.includes('g/l account') || h.includes('gl account') || h === 'date')) {
+      if (norm.some(h =>
+        h.includes('account id') || h.includes('g/l account') || h.includes('gl account') ||
+        h.includes('customer id') || h.includes('vendor id') || h.includes('employee id') ||
+        h.includes('item id') || h.includes('asset id') || h === 'date'
+      )) {
         return i;
       }
     }
@@ -687,21 +1266,69 @@ export class PeachtreeService {
     return String(s || '').replace(/^\uFEFF/, '').trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
-  private detectPeachtreeFileKind(headers: string[]): 'chart' | 'journal' | 'unknown' {
-    const hasGl = headers.some(h => h.includes('g/l account') || h.includes('gl account'));
-    const hasAmount = headers.some(h => h === 'amount' || h === 'debit' || h === 'credit' || h === 'monto');
-    const hasDist = headers.some(h => h.includes('distribution'));
-    const hasDate = headers.some(h => h === 'date' || h === 'fecha' || h.includes('trx date'));
+  private detectPeachtreeFileKind(headers: string[], fileName: string): PeachtreeFileKind {
+    const fn = (fileName || '').toLowerCase();
+    const has = (kw: string) => headers.some(h => h === kw || h.includes(kw));
 
-    if ((hasGl && (hasAmount || hasDist)) || (hasDate && hasAmount && (hasGl || headers.some(h => h.includes('account'))))) {
+    const hasCustId = has('customer id');
+    const hasVendId = has('vendor id');
+    const hasEmpId = has('employee id') || has('emp id');
+    const hasInv = has('invoice/cm') || has('invoice #') || has('invoice number');
+    const hasAmount = has('amount') || has('debit') || has('credit') || has('monto');
+    const hasGl = has('g/l account') || has('gl account');
+    const hasDate = has('date') || has('fecha');
+
+    // Payroll Journal vs Employee List
+    if (hasEmpId || fn.includes('prj') || fn.includes('payroll') || fn.includes('employ')) {
+      if (has('payroll field') || has('check number') || has('pay period') || (hasDate && hasAmount && (has('gross') || has('net') || hasGl))) {
+        return 'payroll';
+      }
+      if (hasEmpId || has('employee name') || has('hire date')) {
+        return 'employees';
+      }
+    }
+
+    // Sales Journal vs Cash Receipts vs Customer List
+    if (hasCustId || fn.includes('sales') || fn.includes('receipt') || fn.includes('customer')) {
+      if (has('deposit ticket') || has('receipt number') || has('payment method') || fn.includes('receipt')) {
+        return 'receipts';
+      }
+      if (hasInv || has('a/r account') || (hasDate && hasAmount)) {
+        return 'sales';
+      }
+      if (hasCustId || has('customer name')) {
+        return 'customers';
+      }
+    }
+
+    // Purchases Journal vs Payments Journal vs Vendor List
+    if (hasVendId || fn.includes('purchas') || fn.includes('payment') || fn.includes('vendor')) {
+      if (has('check/reference') || has('check number') || has('cash account') || fn.includes('payment')) {
+        return 'payments';
+      }
+      if (hasInv || has('a/p account') || (hasDate && hasAmount)) {
+        return 'purchases';
+      }
+      if (hasVendId || has('vendor name')) {
+        return 'vendors';
+      }
+    }
+
+    // Fixed Assets / Items
+    if (has('asset id') || has('useful life') || has('accumulated depreciation') || (has('item id') && has('cost')) || fn.includes('asset') || fn.includes('item')) {
+      return 'assets';
+    }
+
+    // General Journal
+    if ((hasGl && (hasAmount || has('distribution'))) || (hasDate && hasAmount && (hasGl || has('account')))) {
       return 'journal';
     }
-    const hasAccountId = headers.some(h => h.includes('account id') || h === 'account number' || h === 'codigo');
-    const hasAccountType = headers.some(h => h.includes('account type') || h === 'type' || h === 'tipo');
-    const hasAccountDesc = headers.some(h => h.includes('account description') || h === 'description' || h === 'nombre');
-    if (hasAccountId && (hasAccountType || hasAccountDesc)) {
+
+    // Chart of Accounts
+    if ((has('account id') || has('account number') || has('codigo')) && (has('account type') || has('account description') || has('type') || has('tipo'))) {
       return 'chart';
     }
+
     return 'unknown';
   }
 
@@ -717,11 +1344,7 @@ export class PeachtreeService {
     return -1;
   }
 
-  private mapPeachtreeTypeToNox(
-    rawType: string,
-    accountId: string,
-    description: string
-  ): { tipo: NoxAccountTipo; code: number | null; isCashOrBank: boolean } {
+  private mapPeachtreeTypeToNox(rawType: string, accountId: string, description: string): { tipo: NoxAccountTipo; code: number | null; isCashOrBank: boolean } {
     const t = rawType.trim().toLowerCase();
     const num = /^\d+$/.test(t) ? parseInt(t, 10) : NaN;
     const descLower = description.toLowerCase();
@@ -749,10 +1372,7 @@ export class PeachtreeService {
     const cleanCode = accountId.replace(/[^0-9]/g, '');
     const first = cleanCode.charAt(0);
     if (first === '1') {
-      const isCash =
-        /^10[012]/.test(cleanCode) ||
-        /^110[12]/.test(cleanCode) ||
-        /(caja|banco|efectivo|cash|bank)/.test(descLower);
+      const isCash = /^10[012]/.test(cleanCode) || /^110[12]/.test(cleanCode) || /(caja|banco|efectivo|cash|bank)/.test(descLower);
       return { tipo: 'Activo', code: isCash ? 0 : 4, isCashOrBank: isCash };
     }
     if (first === '2') return { tipo: 'Pasivo', code: 12, isCashOrBank: false };
@@ -762,15 +1382,30 @@ export class PeachtreeService {
     return { tipo: 'Gasto', code: 24, isCashOrBank: false };
   }
 
+  private splitName(full: string): { first: string; last: string } {
+    const clean = full.trim();
+    if (clean.includes(',')) {
+      const [last, first] = clean.split(',').map(s => s.trim());
+      return { first: first || last, last: first ? last : '-' };
+    }
+    const parts = clean.split(/\s+/);
+    if (parts.length === 1) return { first: parts[0], last: '-' };
+    return { first: parts[0], last: parts.slice(1).join(' ') };
+  }
+
+  private addDaysIso(iso: string, days: number): string {
+    const [y, m, d] = iso.split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    const dt = new Date(y, m - 1, d + days);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
   private parseAmount(val: unknown): number {
     if (typeof val === 'number') return isFinite(val) ? val : 0;
     let s = String(val == null ? '' : val).trim();
     if (!s) return 0;
     let neg = false;
-    if (s.startsWith('(') && s.endsWith(')')) {
-      neg = true;
-      s = s.slice(1, -1);
-    }
+    if (s.startsWith('(') && s.endsWith(')')) { neg = true; s = s.slice(1, -1); }
     s = s.replace(/[$\s]/g, '').replace(/,/g, '');
     const n = parseFloat(s);
     if (isNaN(n)) return 0;
@@ -780,10 +1415,8 @@ export class PeachtreeService {
   private parsePeachtreeDate(raw: unknown): string {
     const s = String(raw == null ? '' : raw).trim();
     if (!s) return new Date().toISOString().slice(0, 10);
-
     const mIso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
     if (mIso) return `${mIso[1]}-${mIso[2].padStart(2, '0')}-${mIso[3].padStart(2, '0')}`;
-
     const mSlash = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/.exec(s);
     if (mSlash) {
       const p1 = parseInt(mSlash[1], 10);
@@ -792,19 +1425,12 @@ export class PeachtreeService {
       if (y < 100) y += y >= 70 ? 1900 : 2000;
       let month = p1;
       let day = p2;
-      if (p1 > 12 && p2 <= 12) {
-        day = p1;
-        month = p2;
-      }
+      if (p1 > 12 && p2 <= 12) { day = p1; month = p2; }
       return `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
-
     const d = new Date(s);
     if (!isNaN(d.getTime())) {
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
     return new Date().toISOString().slice(0, 10);
   }

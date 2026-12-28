@@ -104,20 +104,44 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
 
   // Peachtree / Sage 50 integration modal
   showPeachtreeModal = false;
-  peachtreeInitialTab: 'export' | 'import' = 'export';
+  peachtreeInitialTab: 'export' | 'import' = 'import';
 
-  openPeachtreeModal(tab: 'export' | 'import' = 'export') {
+  openPeachtreeModal(tab: 'export' | 'import' = 'import') {
     this.peachtreeInitialTab = tab;
     this.showPeachtreeModal = true;
   }
 
-  onPeachtreeImported(res: { categoriesCreated: number; movementsImported: number }) {
+  onPeachtreeImported(res: {
+    categoriesCreated: number;
+    movementsImported: number;
+    invoicesImported?: number;
+    payablesImported?: number;
+    employeesCreated?: number;
+    payrollImported?: number;
+    assetsImported?: number;
+  }) {
+    const parts: string[] = [];
+    if (res.categoriesCreated) parts.push(`${res.categoriesCreated} cuentas`);
+    if (res.movementsImported) parts.push(`${res.movementsImported} asientos`);
+    if (res.invoicesImported) parts.push(`${res.invoicesImported} CxC`);
+    if (res.payablesImported) parts.push(`${res.payablesImported} CxP`);
+    if (res.employeesCreated) parts.push(`${res.employeesCreated} empleados`);
+    if (res.payrollImported) parts.push(`${res.payrollImported} pagos nómina`);
+    if (res.assetsImported) parts.push(`${res.assetsImported} activos fijos`);
+
     this.showNotification(
-      `Peachtree / Sage 50: ${res.categoriesCreated} cuenta(s) y ${res.movementsImported} asiento(s) importados.`,
+      parts.length > 0
+        ? `Peachtree / Sage 50 importado: ${parts.join(', ')}.`
+        : 'Importación Peachtree completada.',
       'success'
     );
     this.getCategoriesByTipo();
     this.getmovimientos();
+    this.getFacturas();
+    this.getCxp();
+    this.getActivosFijos();
+    this.getEmpleados();
+    this.getPagosNomina();
     if (this.activeTab === 'reports' || this.activeTab === 'overview') {
       this.onReportsTab();
     }
