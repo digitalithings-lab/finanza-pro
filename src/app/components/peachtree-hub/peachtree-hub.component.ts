@@ -292,6 +292,7 @@ export class PeachtreeHubComponent implements OnInit {
     if (res.employeesCreated) parts.push(`${res.employeesCreated} empleados`);
     if (res.payrollImported) parts.push(`${res.payrollImported} pagos nómina`);
     if (res.assetsImported) parts.push(`${res.assetsImported} activos`);
+    if (res.taxesImported) parts.push(`${res.taxesImported} impuestos`);
     if (res.documentsArchived) parts.push(`${res.documentsArchived} archivo(s) en Documentos`);
     this.showToast(
       parts.length > 0 ? `Peachtree importado: ${parts.join(', ')}.` : 'Importación Peachtree completada.',

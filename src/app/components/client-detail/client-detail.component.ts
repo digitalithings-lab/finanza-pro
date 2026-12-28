@@ -119,6 +119,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
     employeesCreated?: number;
     payrollImported?: number;
     assetsImported?: number;
+    taxesImported?: number;
     documentsArchived?: number;
   }) {
     const parts: string[] = [];
@@ -129,6 +130,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
     if (res.employeesCreated) parts.push(`${res.employeesCreated} empleados`);
     if (res.payrollImported) parts.push(`${res.payrollImported} pagos nómina`);
     if (res.assetsImported) parts.push(`${res.assetsImported} activos fijos`);
+    if (res.taxesImported) parts.push(`${res.taxesImported} impuestos`);
     if (res.documentsArchived) parts.push(`${res.documentsArchived} archivo(s) en Documentos`);
 
     this.showNotification(
@@ -143,6 +145,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
     this.getFacturas();
     this.getCxp();
     this.getActivosFijos();
+    this.getDeclaracionesImpuestos();
     this.getEmpleados();
     this.getPagosNomina();
     if (this.activeTab === 'reports' || this.activeTab === 'overview') {

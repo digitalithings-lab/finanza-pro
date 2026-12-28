@@ -120,6 +120,17 @@ export interface ParsedPeachtreeAsset {
   selected: boolean;
 }
 
+export interface ParsedPeachtreeTax {
+  fecha: string;
+  tipo_impuesto: string;
+  periodo_declarado: string;
+  monto_declarado: number;
+  monto_pagado: number;
+  estado: 'Pagado' | 'Pendiente';
+  observacion: string;
+  selected: boolean;
+}
+
 export interface PeachtreeParseResult {
   filesDetected: { fileName: string; kind: PeachtreeFileKind; label: string; rows: number }[];
   accounts: ParsedPeachtreeAccount[];
@@ -129,6 +140,7 @@ export interface PeachtreeParseResult {
   employees: ParsedPeachtreeEmployee[];
   payrollPayments: ParsedPeachtreePayroll[];
   fixedAssets: ParsedPeachtreeAsset[];
+  taxes: ParsedPeachtreeTax[];
   customersResolved: number;
   vendorsResolved: number;
   skippedBankLines: number;
@@ -144,6 +156,7 @@ export interface PeachtreeImportResult {
   employeesCreated: number;
   payrollImported: number;
   assetsImported: number;
+  taxesImported: number;
   documentsArchived: number;
 }
 
@@ -526,6 +539,7 @@ export class PeachtreeService {
     const payables: ParsedPeachtreePayable[] = [];
     const payrollPayments: ParsedPeachtreePayroll[] = [];
     const fixedAssets: ParsedPeachtreeAsset[] = [];
+    const taxes: ParsedPeachtreeTax[] = [];
     const unbalancedRefs: string[] = [];
     let skippedBankLines = 0;
 
@@ -990,6 +1004,10 @@ export class PeachtreeService {
           lt_liab: 25100,
           capital: 30100,
         };
+        const ppeGrossRows: { label: string; val: number; accId: string }[] = [];
+        const ppeDepRows: { label: string; val: number }[] = [];
+        let cxcSeq = 1;
+        let cxpSeq = 1;
 
         for (const row of pf.fullTable) {
           const label = String(row[0] || '').trim();
@@ -1029,7 +1047,6 @@ export class PeachtreeService {
                 : 'Patrimonio';
 
           const existingByNm = existingByName.get(label.toLowerCase());
-          const accKeyByName = `name__${label.toLowerCase()}`;
           let accId = existingByNm?.codigo ? String(existingByNm.codigo) : '';
           if (!accId) {
             const existingDisc = Array.from(accountMap.values()).find(a => a.description.toLowerCase() === label.toLowerCase());
@@ -1046,7 +1063,7 @@ export class PeachtreeService {
               : section === 'lt_liab' ? 14
                 : this.getPeachtreeTypeCode(tipo, label);
 
-          if (!accountMap.has(accId.toLowerCase()) && !accountMap.has(accKeyByName)) {
+          if (!accountMap.has(accId.toLowerCase())) {
             accountMap.set(accId.toLowerCase(), {
               accountId: accId,
               description: label,
@@ -1060,6 +1077,82 @@ export class PeachtreeService {
             });
           }
 
+          const roundedVal = Math.round(val * 100) / 100;
+
+          // Route 1: Property & Equipment -> Activos Fijos module (paired gross + accumulated depreciation)
+          if (section === 'ppe') {
+            const isDep = /(deprec|amortiz|acum)/i.test(norm) || roundedVal < 0;
+            if (isDep) ppeDepRows.push({ label, val: roundedVal });
+            else ppeGrossRows.push({ label, val: roundedVal, accId });
+            continue;
+          }
+
+          // Route 2: Positive Cuentas por Cobrar -> Facturas / CxC module (no duplicate Activo movement)
+          if (section === 'current_assets' && roundedVal > 0 && /(cuentas por cobrar|ctas.*cobrar|accounts receivable|cxc)/i.test(norm)) {
+            invoices.push({
+              invoiceNumber: `BS-CXC-${String(cxcSeq++).padStart(2, '0')}`,
+              customerId: accId,
+              cliente_final: label,
+              concepto: `Saldo CxC Balance General Peachtree (${fiscalYear})`,
+              fecha_emision: closingDate,
+              fecha_vencimiento: this.addDaysIso(closingDate, 30),
+              subtotal: roundedVal,
+              iva_porcentaje: 0,
+              total: roundedVal,
+              paidByReceipt: false,
+              selected: true,
+            });
+            continue;
+          }
+
+          // Route 3: Prepaid / Paid Tax Assets -> Impuestos (Pagado) + keep as Activo movement
+          if ((section === 'current_assets' || section === 'other_assets') && roundedVal > 0 && /(isr|itbms|impuesto)/i.test(norm)) {
+            taxes.push({
+              fecha: closingDate,
+              tipo_impuesto: label,
+              periodo_declarado: String(fiscalYear),
+              monto_declarado: roundedVal,
+              monto_pagado: roundedVal,
+              estado: 'Pagado',
+              observacion: 'Importado desde Balance General Peachtree (activo/anticipo fiscal)',
+              selected: true,
+            });
+          }
+
+          // Route 4: Positive Current Liabilities Payables -> Cuentas por Pagar (CxP) module (no duplicate Pasivo movement)
+          const isTaxLiab = /(isr|itbms|impuesto|tasa)/i.test(norm);
+          const isPayrollLiab = /(salario|vacacion|decimo|prima|seguro social|css|descuento empleado|nomina|planilla)/i.test(norm);
+          if (section === 'current_liab' && roundedVal > 0 && isTaxLiab) {
+            taxes.push({
+              fecha: closingDate,
+              tipo_impuesto: label,
+              periodo_declarado: String(fiscalYear),
+              monto_declarado: roundedVal,
+              monto_pagado: 0,
+              estado: 'Pendiente',
+              observacion: 'Saldo impuesto por pagar · Balance General Peachtree',
+              selected: true,
+            });
+            continue;
+          }
+          if (section === 'current_liab' && roundedVal > 0 && !isPayrollLiab && /(por pagar|x pagar|proveedores|accounts payable|gasto acum|cxp)/i.test(norm)) {
+            payables.push({
+              vendorId: accId,
+              proveedor: label,
+              factura: `BS-CXP-${String(cxpSeq++).padStart(2, '0')}`,
+              fecha_emision: closingDate,
+              fecha_vencimiento: this.addDaysIso(closingDate, 30),
+              monto: roundedVal,
+              pagado: 0,
+              saldo: roundedVal,
+              estado: 'Pendiente',
+              observacion: `Saldo CxP Balance General Peachtree (${fiscalYear})`,
+              selected: true,
+            });
+            continue;
+          }
+
+          // Default: Balance Sheet movement in Libro Diario
           movements.push({
             dateIso: closingDate,
             reference: 'BS-PEACHTREE',
@@ -1067,15 +1160,105 @@ export class PeachtreeService {
             accountName: label,
             description: `Saldo Balance General Peachtree · ${label}`,
             tipo,
-            monto: Math.round(val * 100) / 100,
+            monto: roundedVal,
             source: 'BALANCE_SHEET',
             selected: true,
           });
+        }
+
+        // Pair Property & Equipment gross assets with their accumulated depreciation rows into Activos Fijos
+        if (ppeGrossRows.length > 0 || ppeDepRows.length > 0) {
+          const usedDepIdx = new Set<number>();
+          const tokenize = (s: string) =>
+            s.toLowerCase()
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/\b(deprec|acum|amortizacion|amort|de|la|y|a|en|por|del|el|los|las)\b/g, ' ')
+              .split(/[^a-z0-9]+/)
+              .filter(t => t.length >= 2);
+
+          let peachtreePpeNet = 0;
+          ppeGrossRows.forEach(g => (peachtreePpeNet += g.val));
+          ppeDepRows.forEach(d => (peachtreePpeNet += d.val));
+          peachtreePpeNet = Math.round(peachtreePpeNet * 100) / 100;
+
+          let noxPpeBooks = 0;
+          ppeGrossRows.forEach((g, idx) => {
+            const gTokens = tokenize(g.label);
+            let bestIdx = -1;
+            let bestScore = 0;
+            ppeDepRows.forEach((d, dIdx) => {
+              if (usedDepIdx.has(dIdx)) return;
+              const dTokens = tokenize(d.label);
+              let score = 0;
+              for (const gt of gTokens) {
+                const isGeneric = gt === 'equipo' || gt === 'equipos';
+                for (const dt of dTokens) {
+                  if (gt === dt) score += isGeneric ? 0.5 : 5;
+                  else if (gt.length >= 3 && dt.length >= 3 && (gt.startsWith(dt) || dt.startsWith(gt))) score += isGeneric ? 0.25 : 4;
+                }
+              }
+              if (score > bestScore) {
+                bestScore = score;
+                bestIdx = dIdx;
+              }
+            });
+
+            let depAcum = 0;
+            if (bestIdx >= 0 && bestScore > 0) {
+              usedDepIdx.add(bestIdx);
+              depAcum = Math.round(Math.abs(ppeDepRows[bestIdx].val) * 100) / 100;
+            }
+            const valorLibros = Math.max(0, Math.round((g.val - depAcum) * 100) / 100);
+            noxPpeBooks = Math.round((noxPpeBooks + valorLibros) * 100) / 100;
+
+            fixedAssets.push({
+              codigo: g.accId || `AF-${idx + 1}`,
+              descripcion: g.label,
+              fecha_adquisicion: `${fiscalYear}-01-01`,
+              costo: g.val,
+              valor_residual: 0,
+              vida_util: 5,
+              depreciacion_acumulada: depAcum,
+              selected: true,
+            });
+          });
+
+          // Preserve exact Peachtree PPE Net Total in Balance General if any over-depreciation or unmatched contra-asset exists
+          const ppeDiff = Math.round((peachtreePpeNet - noxPpeBooks) * 100) / 100;
+          if (Math.abs(ppeDiff) >= 0.01) {
+            const adjAccId = '15990';
+            if (!accountMap.has(adjAccId)) {
+              accountMap.set(adjAccId, {
+                accountId: adjAccId,
+                description: 'Ajuste Depreciación Acumulada PPE (Peachtree)',
+                peachtreeTypeRaw: '6',
+                peachtreeTypeCode: 6,
+                noxTipo: 'Activo',
+                isCashOrBank: false,
+                inactive: false,
+                alreadyExists: existingByCode.has(adjAccId),
+                selected: !existingByCode.has(adjAccId),
+              });
+            }
+            movements.push({
+              dateIso: closingDate,
+              reference: 'BS-PPE-ADJ',
+              accountId: adjAccId,
+              accountName: 'Ajuste Depreciación Acumulada PPE (Peachtree)',
+              description: 'Ajuste depreciación acumulada excedente PPE (Peachtree)',
+              tipo: 'Activo',
+              monto: ppeDiff,
+              source: 'BALANCE_SHEET',
+              selected: true,
+            });
+          }
         }
       } else if (pf.kind === 'income_statement') {
         const periodCols = this.extractPeriodColumns(pf.fullTable, fiscalYear);
         let section: 'none' | 'revenues' | 'cogs' | 'expenses' = 'none';
         const seqByTipo: Record<string, number> = { Ingreso: 40100, Costo: 50100, Gasto: 60100 };
+        const taxTotalsByName = new Map<string, number>();
 
         for (const row of pf.fullTable) {
           const label = String(row[0] || '').trim();
@@ -1112,6 +1295,11 @@ export class PeachtreeService {
             }
           }
           if (entries.length === 0) continue;
+
+          if (tipo === 'Gasto' && /(impuesto|isr|itbms|tasa unica|licencia comercial)/i.test(norm)) {
+            const rowSum = entries.reduce((s, e) => s + e.amount, 0);
+            taxTotalsByName.set(label, Math.round(((taxTotalsByName.get(label) || 0) + rowSum) * 100) / 100);
+          }
 
           const existingByNm = existingByName.get(label.toLowerCase());
           let accId = existingByNm?.codigo ? String(existingByNm.codigo) : '';
@@ -1155,6 +1343,21 @@ export class PeachtreeService {
               selected: true,
             });
           }
+        }
+
+        // Register paid tax expenses into Impuestos module (estado = Pagado so they don't add unpaid liability)
+        for (const [taxName, totalAmt] of Array.from(taxTotalsByName.entries())) {
+          if (totalAmt <= 0) continue;
+          taxes.push({
+            fecha: `${fiscalYear}-12-31`,
+            tipo_impuesto: taxName,
+            periodo_declarado: String(fiscalYear),
+            monto_declarado: totalAmt,
+            monto_pagado: totalAmt,
+            estado: 'Pagado',
+            observacion: `Gasto fiscal acumulado (${fiscalYear}) · Estado de Resultados Peachtree`,
+            selected: true,
+          });
         }
       } else if (pf.kind === 'trial_balance') {
         const closingDate = `${fiscalYear}-12-31`;
@@ -1205,6 +1408,7 @@ export class PeachtreeService {
     if (employees.length > 0) summaryParts.push(`${employees.length} empleados`);
     if (payrollPayments.length > 0) summaryParts.push(`${payrollPayments.length} pagos de planilla`);
     if (fixedAssets.length > 0) summaryParts.push(`${fixedAssets.length} activos fijos`);
+    if (taxes.length > 0) summaryParts.push(`${taxes.length} registros fiscales`);
     if (customerMap.size > 0) summaryParts.push(`${customerMap.size} clientes cruzados`);
     if (vendorMap.size > 0) summaryParts.push(`${vendorMap.size} proveedores cruzados`);
     if (skippedBankLines > 0) summaryParts.push(`${skippedBankLines} contrapartidas de Caja/Banco deduplicadas`);
@@ -1218,6 +1422,7 @@ export class PeachtreeService {
       employees,
       payrollPayments,
       fixedAssets,
+      taxes,
       customersResolved: customerMap.size,
       vendorsResolved: vendorMap.size,
       skippedBankLines,
@@ -1240,6 +1445,7 @@ export class PeachtreeService {
       employeesCreated: 0,
       payrollImported: 0,
       assetsImported: 0,
+      taxesImported: 0,
       documentsArchived: 0,
     };
 
@@ -1430,7 +1636,29 @@ export class PeachtreeService {
       }
     }
 
-    // 8. Optionally archive original Peachtree files into client Documentos
+    // 8. Taxes (Declaraciones / Registros Fiscales)
+    for (const tx of (parsed.taxes || []).filter(t => t.selected)) {
+      try {
+        const resp = await firstValueFrom(this.dataService.crearDeclaracionImpuesto({
+          idcliente,
+          idcreador,
+          fecha: tx.fecha,
+          tipo_impuesto: tx.tipo_impuesto,
+          periodo_declarado: tx.periodo_declarado,
+          base_imponible: 0,
+          monto_declarado: tx.monto_declarado,
+          monto_pagado: tx.monto_pagado,
+          fecha_pago: tx.estado === 'Pagado' ? tx.fecha : null,
+          estado: tx.estado,
+          observacion: tx.observacion,
+        }));
+        if (resp?.ok) result.taxesImported += 1;
+      } catch {
+        // continue
+      }
+    }
+
+    // 9. Optionally archive original Peachtree files into client Documentos
     for (const file of archiveFiles) {
       try {
         const fd = new FormData();

@@ -18,7 +18,7 @@ import {
   PeachtreeService,
 } from '../../services/peachtree.service';
 
-type PreviewTab = 'movements' | 'accounts' | 'invoices' | 'payables' | 'employees' | 'payroll' | 'assets';
+type PreviewTab = 'movements' | 'accounts' | 'invoices' | 'payables' | 'employees' | 'payroll' | 'assets' | 'taxes';
 
 @Component({
   selector: 'app-peachtree-modal',
@@ -246,6 +246,11 @@ type PreviewTab = 'movements' | 'accounts' | 'invoices' | 'payables' | 'employee
                   [ngClass]="previewPane === 'assets' ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'">
                   Activos Fijos ({{ countSelectedAssets }}/{{ parseResult.fixedAssets.length }})
                 </button>
+                <button *ngIf="parseResult.taxes.length > 0" type="button" (click)="previewPane = 'taxes'"
+                  class="px-3 py-1.5 rounded-lg text-xs font-bold"
+                  [ngClass]="previewPane === 'taxes' ? 'bg-indigo-600 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'">
+                  Impuestos ({{ countSelectedTaxes }}/{{ parseResult.taxes.length }})
+                </button>
               </div>
 
               <!-- 1. Movements Table -->
@@ -450,7 +455,8 @@ type PreviewTab = 'movements' | 'accounts' | 'invoices' | 'payables' | 'employee
                       <th class="p-2.5">Descripción</th>
                       <th class="p-2.5">Adquisición</th>
                       <th class="p-2.5 text-right">Costo</th>
-                      <th class="p-2.5 text-right">Vida (años)</th>
+                      <th class="p-2.5 text-right">Deprec. Acum.</th>
+                      <th class="p-2.5 text-right">Valor Libros</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
@@ -460,7 +466,37 @@ type PreviewTab = 'movements' | 'accounts' | 'invoices' | 'payables' | 'employee
                       <td class="p-2.5">{{ a.descripcion }}</td>
                       <td class="p-2.5 font-mono">{{ a.fecha_adquisicion }}</td>
                       <td class="p-2.5 text-right font-mono font-bold">{{ formatCurrency(a.costo) }}</td>
-                      <td class="p-2.5 text-right">{{ a.vida_util }}</td>
+                      <td class="p-2.5 text-right font-mono text-amber-600">{{ formatCurrency(a.depreciacion_acumulada) }}</td>
+                      <td class="p-2.5 text-right font-mono font-bold text-emerald-600">{{ formatCurrency(a.costo - a.depreciacion_acumulada > 0 ? a.costo - a.depreciacion_acumulada : 0) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- 8. Taxes Table -->
+              <div *ngIf="previewPane === 'taxes' && parseResult.taxes.length > 0" class="max-h-72 overflow-auto rounded-xl border border-gray-200 dark:border-slate-700">
+                <table class="w-full text-xs">
+                  <thead class="sticky top-0 bg-gray-50 dark:bg-slate-800 text-gray-500 dark:text-slate-400 text-left">
+                    <tr>
+                      <th class="p-2.5 w-8"></th>
+                      <th class="p-2.5">Impuesto</th>
+                      <th class="p-2.5">Período</th>
+                      <th class="p-2.5">Estado</th>
+                      <th class="p-2.5 text-right">Monto</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
+                    <tr *ngFor="let tx of parseResult.taxes">
+                      <td class="p-2.5"><input type="checkbox" [(ngModel)]="tx.selected" /></td>
+                      <td class="p-2.5 font-semibold">{{ tx.tipo_impuesto }}</td>
+                      <td class="p-2.5 font-mono">{{ tx.periodo_declarado }}</td>
+                      <td class="p-2.5">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                          [ngClass]="tx.estado === 'Pagado' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">
+                          {{ tx.estado }}
+                        </span>
+                      </td>
+                      <td class="p-2.5 text-right font-mono font-bold">{{ formatCurrency(tx.monto_declarado) }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -718,6 +754,7 @@ export class PeachtreeModalComponent implements OnChanges {
   get countSelectedEmployees(): number { return (this.parseResult?.employees || []).filter(e => e.selected && !e.alreadyExists).length; }
   get countSelectedPayroll(): number { return (this.parseResult?.payrollPayments || []).filter(p => p.selected).length; }
   get countSelectedAssets(): number { return (this.parseResult?.fixedAssets || []).filter(a => a.selected).length; }
+  get countSelectedTaxes(): number { return (this.parseResult?.taxes || []).filter(t => t.selected).length; }
 
   get totalSelectedRecords(): number {
     return (
@@ -727,7 +764,8 @@ export class PeachtreeModalComponent implements OnChanges {
       this.countSelectedPayables +
       this.countSelectedEmployees +
       this.countSelectedPayroll +
-      this.countSelectedAssets
+      this.countSelectedAssets +
+      this.countSelectedTaxes
     );
   }
 
