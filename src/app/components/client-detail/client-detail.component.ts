@@ -32,7 +32,14 @@ import {
 import { PeachtreeModalComponent } from '../peachtree-modal/peachtree-modal.component';
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso, Payable, FixedAsset, TaxDeclaration } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
-import { AiReceiptService, ReceiptClassificationResult, DocumentAnalysisItem, AccountType } from '../../services/ai-receipt.service';
+import {
+  AiReceiptService,
+  ReceiptClassificationResult,
+  DocumentAnalysisItem,
+  AccountType,
+  SmartDocumentPlan,
+  SmartSectionKey
+} from '../../services/ai-receipt.service';
 import {
   ExcelAiService,
   ExcelAnalysisResult,
@@ -648,6 +655,9 @@ public datas:any
 
   // Document Methods
   uploadingDocuments = false;
+  autoAnalyzeOnUpload = true;
+  smartDocPlans: SmartDocumentPlan[] = [];
+  smartApplyProgress = '';
 
   async onFileSelected(event: any) {
     const input = event?.target as HTMLInputElement;
@@ -659,6 +669,7 @@ public datas:any
     this.uploadingDocuments = true;
     let ok = 0;
     let fail = 0;
+    const uploadedEntries: { doc: any; localFile: File }[] = [];
 
     for (const file of files) {
       const fd = new FormData();
@@ -667,8 +678,20 @@ public datas:any
       fd.append('idencargado', String(idencargado));
       try {
         const resp = await firstValueFrom(this.dataService.subirarchivo(fd));
-        if (resp?.success !== false && resp?.ok !== false) ok++;
-        else fail++;
+        if (resp?.success !== false && resp?.ok !== false) {
+          ok++;
+          uploadedEntries.push({
+            doc: {
+              id: resp?.id,
+              nombre: file.name,
+              ruta: resp?.bucket_key || resp?.ruta || '',
+              status: 1
+            },
+            localFile: file
+          });
+        } else {
+          fail++;
+        }
       } catch {
         fail++;
       }
@@ -683,6 +706,12 @@ public datas:any
         fail === 0 ? 'success' : 'error'
       );
       this.documentos();
+      if (this.autoAnalyzeOnUpload && uploadedEntries.length > 0) {
+        await this.runSmartDocumentAnalysis(
+          uploadedEntries.map((u) => u.doc),
+          new Map(uploadedEntries.map((u) => [u.doc, u.localFile]))
+        );
+      }
     } else {
       this.showNotification('No se pudo subir el documento. Verifica tu conexión o el tamaño del archivo (máx. 15 MB).', 'error');
     }
@@ -715,7 +744,7 @@ public datas:any
   }
 
   async analyzeSingleDocumentWithAi(doc: any) {
-    await this.runAiDocumentAnalysis([doc]);
+    await this.runSmartDocumentAnalysis([doc]);
   }
 
   async analyzeAllDocumentsWithAi() {
@@ -729,63 +758,620 @@ public datas:any
       );
       return;
     }
-    await this.runAiDocumentAnalysis(targets);
+    await this.runSmartDocumentAnalysis(targets);
   }
 
-  private async runAiDocumentAnalysis(docs: any[]) {
+  async runSmartDocumentAnalysis(docs: any[], localFilesMap?: Map<any, File>) {
     if (!docs || docs.length === 0) return;
 
     this.isAnalyzingAllDocs = true;
-    this.docAnalysisResults = [];
     this.docAnalysisProgress = { current: 0, total: docs.length };
 
-    const clientName = this.datos?.nombre || this.client?.name;
+    const clientName = this.datos?.nombre || this.client?.name || '';
+    const newPlans: SmartDocumentPlan[] = [];
 
     for (const doc of docs) {
       this.docAnalysisProgress.current++;
+      const fileName = String(doc?.nombre || 'Documento');
+      const isPdf = /\.pdf$/i.test(fileName);
       try {
-        const blob = await firstValueFrom(
-          this.dataService.descargararchivo({ ruta: doc.ruta })
-        );
-        const result = await this.aiReceiptService.analyzeDocumentForAccount(
+        let blob: Blob | null = localFilesMap?.get(doc) || null;
+        // For PDFs with stored ruta, backend reads directly from Vercel Blob via pdf-parse (faster, zero download)
+        if (!blob && !isPdf && doc?.ruta) {
+          blob = await firstValueFrom(this.dataService.descargararchivo({ ruta: doc.ruta }));
+        }
+        const plan = await this.aiReceiptService.analyzeDocumentSmart(
           blob,
           doc,
           this.datas || [],
           clientName
         );
-        this.docAnalysisResults.push(result);
+        newPlans.push(plan);
         try {
-          await firstValueFrom(this.dataService.actualizarestado({ nombre: doc.nombre }));
-          doc.status = 2;
-        } catch (updateErr) {
-          console.error('No se pudo actualizar estado del documento:', updateErr);
+          if (!doc.status || Number(doc.status) < 2) {
+            await firstValueFrom(this.dataService.actualizarestado({ nombre: doc.nombre }));
+            doc.status = 2;
+          }
+        } catch {
+          // non-blocking
         }
       } catch (err: any) {
-        this.docAnalysisResults.push({
+        newPlans.push({
           doc,
-          fileName: String(doc?.nombre || 'Documento'),
-          isImage: false,
-          matchedCategoryId: null,
-          suggestedCategoryName: 'Gastos Generales',
-          accountType: 'Gasto',
-          description: String(doc?.nombre || 'Documento'),
-          amount: 0,
-          vendor: null,
+          fileName,
+          fileKind: isPdf ? 'pdf' : 'other',
+          sourceEngine: 'ai-backend',
+          documentType: 'Error de lectura',
+          isUsefulForAccounting: false,
+          summary: err?.message || 'No se pudo leer o analizar el archivo.',
+          primarySection: 'ninguna',
+          totalDetectedAmount: 0,
           confidence: 'baja',
-          reasoning: err?.message || 'No se pudo descargar o analizar el archivo.',
+          pageOrSheetInfo: '',
+          reflectPayrollInAccounting: false,
+          activePreviewSection: 'ninguna',
+          showDiscarded: true,
+          usefulItems: {
+            categories: [],
+            movements: [],
+            invoices: [],
+            payables: [],
+            employees: [],
+            fixedAssets: [],
+            taxes: []
+          },
+          discardedItems: [
+            { label: fileName, reason: err?.message || 'Error al analizar documento' }
+          ],
           status: 'error',
           errorMessage: err?.message || 'Error al analizar documento'
         });
       }
     }
 
+    // Replace existing plans for same doc name or append cleanly
+    const incomingNames = new Set(newPlans.map((p) => p.fileName));
+    this.smartDocPlans = [
+      ...newPlans,
+      ...this.smartDocPlans.filter((p) => !incomingNames.has(p.fileName) && p.status !== 'saved')
+    ];
+
     this.isAnalyzingAllDocs = false;
     this.documentos();
     this.evaluarProcesoConIa(true);
     this.showNotification(
-      `Se examinaron ${this.docAnalysisResults.length} documento(s) con IA.`,
+      `IA examinó ${newPlans.length} documento(s): revisa qué sirve, qué se descarta y pulsa "Ubicar en sus secciones".`,
       'success'
     );
+  }
+
+  countSelectedSmartItems(plan: SmartDocumentPlan): number {
+    const u = plan.usefulItems;
+    return (
+      u.categories.filter((c) => c.selected && !c.alreadyExists).length +
+      u.movements.filter((m) => m.selected).length +
+      u.invoices.filter((i) => i.selected).length +
+      u.payables.filter((p) => p.selected).length +
+      u.employees.filter((e) => e.selected).length +
+      u.fixedAssets.filter((a) => a.selected).length +
+      u.taxes.filter((t) => t.selected).length
+    );
+  }
+
+  getSmartSectionLabel(key: SmartSectionKey): string {
+    const map: Record<SmartSectionKey, string> = {
+      movimientos: 'Contabilidad / Diario',
+      nomina: 'Nómina / Planilla',
+      cxc: 'Facturas (CxC)',
+      cxp: 'Por Pagar (CxP)',
+      activos: 'Activos Fijos',
+      impuestos: 'Impuestos',
+      categorias: 'Catálogo de Cuentas',
+      ninguna: 'Solo Informativo'
+    };
+    return map[key] || key;
+  }
+
+  removeSmartDocPlan(plan: SmartDocumentPlan) {
+    this.smartDocPlans = this.smartDocPlans.filter((p) => p !== plan);
+  }
+
+  clearSmartDocPlans() {
+    this.smartDocPlans = [];
+  }
+
+  async applySmartDocumentPlan(plan: SmartDocumentPlan, refreshAfter = true): Promise<boolean> {
+    if (plan.status === 'saved' || plan.status === 'saving') return false;
+    const totalSelected = this.countSelectedSmartItems(plan);
+    if (totalSelected === 0) {
+      // Even if nothing is selected (e.g. purely informational document), allow marking as reviewed/processed
+      if (plan.doc?.id) {
+        try {
+          await firstValueFrom(
+            this.dataService.actualizarDocumento({
+              id: plan.doc.id,
+              idcliente: this.ids,
+              nombre: plan.doc.nombre,
+              status: 3
+            })
+          );
+          plan.doc.status = 3;
+        } catch {
+          // ignore
+        }
+      }
+      plan.status = 'saved';
+      plan.savedSummary = 'Revisado y descartado (sin registros para importar).';
+      if (refreshAfter) {
+        this.documentos();
+        this.showNotification(`"${plan.fileName}" marcado como revisado sin duplicar registros.`, 'success');
+      }
+      return true;
+    }
+
+    plan.status = 'saving';
+    plan.errorMessage = undefined;
+    const u = plan.usefulItems;
+    const stats = {
+      cats: 0,
+      movs: 0,
+      cxc: 0,
+      cxp: 0,
+      emps: 0,
+      pays: 0,
+      skippedPays: 0,
+      assets: 0,
+      taxes: 0,
+      errors: 0
+    };
+
+    try {
+      // 1. Ensure current categories loaded & create selected new categories
+      let currentCats: any[] = (this.datas || []).filter((c: any) => c && c.tipo !== 'Grupo');
+      const catByNorm = new Map<string, any>();
+      const indexCats = (list: any[]) => {
+        catByNorm.clear();
+        for (const c of list) {
+          if (c && c.tipo !== 'Grupo') {
+            catByNorm.set(`${String(c.nombre || '').trim().toLowerCase()}|${c.tipo}`, c);
+            catByNorm.set(String(c.nombre || '').trim().toLowerCase(), c);
+          }
+        }
+      };
+      indexCats(currentCats);
+
+      const catsToCreate = u.categories.filter((c) => c.selected && !c.alreadyExists);
+      for (const c of catsToCreate) {
+        const key = `${c.nombre.trim().toLowerCase()}|${c.tipo}`;
+        if (catByNorm.has(key)) continue;
+        this.smartApplyProgress = `Creando cuenta "${c.nombre}"...`;
+        try {
+          const resp = await firstValueFrom(
+            this.dataService.insertarcategoria({
+              nombre: c.nombre.trim(),
+              codigo: c.codigo || null,
+              idcreador: this.tenantId,
+              idcliente: this.ids,
+              tipo: c.tipo
+            })
+          );
+          if (resp?.ok) stats.cats++;
+          else stats.errors++;
+        } catch {
+          stats.errors++;
+        }
+      }
+
+      // Auto-create categories needed by selected movements
+      const selectedMovs = u.movements.filter((m) => m.selected && Math.abs(Number(m.amount)) > 0);
+      if (stats.cats > 0) {
+        const catResp = await firstValueFrom(this.dataService.gettype({ idcliente: this.ids, idcreador: this.tenantId }));
+        currentCats = (catResp?.data || []).filter((c: any) => c && c.tipo !== 'Grupo');
+        this.datas = catResp?.data || [];
+        this.count = this.datas.length;
+        indexCats(currentCats);
+      }
+
+      let createdExtraCat = false;
+      for (const m of selectedMovs) {
+        const existing =
+          (m.matchedCategoryId ? currentCats.find((c) => String(c.id) === String(m.matchedCategoryId)) : null) ||
+          catByNorm.get(`${m.suggestedCategoryName.trim().toLowerCase()}|${m.tipo}`) ||
+          catByNorm.get(m.suggestedCategoryName.trim().toLowerCase());
+        if (!existing && m.suggestedCategoryName?.trim()) {
+          try {
+            const resp = await firstValueFrom(
+              this.dataService.insertarcategoria({
+                nombre: m.suggestedCategoryName.trim(),
+                codigo: null,
+                idcreador: this.tenantId,
+                idcliente: this.ids,
+                tipo: m.tipo
+              })
+            );
+            if (resp?.ok) {
+              stats.cats++;
+              createdExtraCat = true;
+              catByNorm.set(`${m.suggestedCategoryName.trim().toLowerCase()}|${m.tipo}`, { pending: true });
+            }
+          } catch {
+            // continue
+          }
+        }
+      }
+
+      if (createdExtraCat) {
+        const catResp = await firstValueFrom(this.dataService.gettype({ idcliente: this.ids, idcreador: this.tenantId }));
+        currentCats = (catResp?.data || []).filter((c: any) => c && c.tipo !== 'Grupo');
+        this.datas = catResp?.data || [];
+        this.count = this.datas.length;
+        indexCats(currentCats);
+      }
+
+      // 2. Insert selected movements (Contabilidad / Libro Diario)
+      if (selectedMovs.length > 0) {
+        this.smartApplyProgress = `Registrando ${selectedMovs.length} asiento(s) en Contabilidad...`;
+        const bulkPayload: any[] = [];
+        for (const m of selectedMovs) {
+          const cat =
+            (m.matchedCategoryId ? currentCats.find((c) => String(c.id) === String(m.matchedCategoryId)) : null) ||
+            catByNorm.get(`${m.suggestedCategoryName.trim().toLowerCase()}|${m.tipo}`) ||
+            catByNorm.get(m.suggestedCategoryName.trim().toLowerCase()) ||
+            currentCats.find((c) => c.tipo === m.tipo) ||
+            currentCats[0];
+          if (!cat?.id) {
+            stats.errors++;
+            continue;
+          }
+          bulkPayload.push({
+            idcliente: this.ids,
+            idcreador: this.tenantId,
+            descripcion: m.description || plan.fileName,
+            monto: Math.round(Number(m.amount) * 100) / 100,
+            idcategoria: cat.id,
+            tipo: cat.tipo,
+            fecha_creacion: m.date || new Date().toISOString().slice(0, 10)
+          });
+        }
+        if (bulkPayload.length > 0) {
+          try {
+            const bulkResp = await firstValueFrom(
+              this.dataService.insertarmovimientosbulk({
+                idcliente: this.ids,
+                idcreador: this.tenantId,
+                movimientos: bulkPayload
+              })
+            );
+            if (bulkResp?.ok) {
+              stats.movs += bulkPayload.length;
+            } else {
+              for (const item of bulkPayload) {
+                const r = await firstValueFrom(this.dataService.insertarmovimiento(item));
+                if (r?.ok) stats.movs++;
+                else stats.errors++;
+              }
+            }
+          } catch {
+            for (const item of bulkPayload) {
+              try {
+                const r = await firstValueFrom(this.dataService.insertarmovimiento(item));
+                if (r?.ok) stats.movs++;
+                else stats.errors++;
+              } catch {
+                stats.errors++;
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Insert selected CxC Invoices
+      const selectedInvoices = u.invoices.filter((i) => i.selected && Number(i.subtotal) > 0);
+      for (const inv of selectedInvoices) {
+        this.smartApplyProgress = `Registrando factura CxC (${inv.cliente_final})...`;
+        try {
+          const resp = await firstValueFrom(
+            this.dataService.crearFactura({
+              idcliente: this.ids,
+              idcreador: this.tenantId,
+              cliente_final: inv.cliente_final,
+              concepto: inv.concepto,
+              fecha_emision: inv.fecha_emision,
+              fecha_vencimiento: inv.fecha_vencimiento,
+              subtotal: inv.subtotal,
+              iva_porcentaje: inv.iva_porcentaje
+            })
+          );
+          if (resp?.ok) {
+            stats.cxc++;
+            const createdId = resp?.data?.id || resp?.id;
+            if (inv.estado === 'Pagada' && createdId) {
+              await firstValueFrom(this.dataService.marcarFacturaPagada({ id: createdId }));
+            }
+          } else {
+            stats.errors++;
+          }
+        } catch {
+          stats.errors++;
+        }
+      }
+
+      // 4. Insert selected CxP Payables
+      const selectedPayables = u.payables.filter((p) => p.selected && Number(p.monto) > 0);
+      for (const p of selectedPayables) {
+        this.smartApplyProgress = `Registrando cuenta por pagar (${p.proveedor})...`;
+        try {
+          const resp = await firstValueFrom(
+            this.dataService.crearCxp({
+              idcliente: this.ids,
+              idcreador: this.tenantId,
+              proveedor: p.proveedor,
+              factura: p.factura,
+              fecha_emision: p.fecha_emision,
+              fecha_vencimiento: p.fecha_vencimiento,
+              monto: p.monto,
+              pagado: p.pagado,
+              saldo: p.saldo,
+              estado: p.estado,
+              observacion: p.observacion
+            })
+          );
+          if (resp?.ok) stats.cxp++;
+          else stats.errors++;
+        } catch {
+          stats.errors++;
+        }
+      }
+
+      // 5. Insert selected Employees & Payroll Payments (Nómina) with deduplication
+      const selectedEmps = u.employees.filter((e) => e.selected);
+      if (selectedEmps.length > 0) {
+        this.smartApplyProgress = 'Sincronizando colaboradores y pagos en Nómina...';
+        const [empResp, payResp] = await Promise.all([
+          firstValueFrom(this.dataService.getEmpleados({ idcliente: this.ids, idcreador: this.tenantId })),
+          firstValueFrom(this.dataService.getPagosNomina({ idcliente: this.ids, idcreador: this.tenantId }))
+        ]);
+
+        let currentEmployees: Employee[] = empResp?.ok
+          ? (empResp.data || []).map((row: any) => ({
+              id: String(row.id),
+              idcliente: String(row.idcliente),
+              idcreador: String(row.idcreador),
+              nombre: row.nombre,
+              apellido: row.apellido,
+              cargo: row.cargo,
+              salario_base: Number(row.salario_base),
+              fecha_ingreso: row.fecha_ingreso,
+              estado: row.estado
+            }))
+          : [...this.employees];
+
+        const existingPayKeys = new Set<string>(
+          (payResp?.ok ? payResp.data || [] : this.payrollPayments).map(
+            (p: any) =>
+              `${String(p.idempleado)}|${String(p.periodo_inicio || '').slice(0, 10)}|${String(p.periodo_fin || '').slice(0, 10)}`
+          )
+        );
+
+        const uniqueEmpsToCreate = new Map<string, typeof selectedEmps[0]>();
+        for (const e of selectedEmps) {
+          const key = this.normalizeEmpName(e.nombre, e.apellido);
+          if (!currentEmployees.some((ce) => this.normalizeEmpName(ce.nombre, ce.apellido) === key) && !uniqueEmpsToCreate.has(key)) {
+            uniqueEmpsToCreate.set(key, e);
+          }
+        }
+
+        for (const [, e] of uniqueEmpsToCreate) {
+          try {
+            const resp = await firstValueFrom(
+              this.dataService.crearEmpleado({
+                idcliente: this.ids,
+                idcreador: this.tenantId,
+                nombre: e.nombre,
+                apellido: e.apellido || '-',
+                cargo: e.cargo || 'Colaborador',
+                salario_base: e.salario_mensual > 0 ? e.salario_mensual : e.salario_bruto,
+                fecha_ingreso: e.fecha_ingreso || new Date().toISOString().slice(0, 10)
+              })
+            );
+            if (resp?.ok) stats.emps++;
+            else stats.errors++;
+          } catch {
+            stats.errors++;
+          }
+        }
+
+        if (stats.emps > 0) {
+          const refreshed = await firstValueFrom(
+            this.dataService.getEmpleados({ idcliente: this.ids, idcreador: this.tenantId })
+          );
+          if (refreshed?.ok) {
+            currentEmployees = (refreshed.data || []).map((row: any) => ({
+              id: String(row.id),
+              idcliente: String(row.idcliente),
+              idcreador: String(row.idcreador),
+              nombre: row.nombre,
+              apellido: row.apellido,
+              cargo: row.cargo,
+              salario_base: Number(row.salario_base),
+              fecha_ingreso: row.fecha_ingreso,
+              estado: row.estado
+            }));
+          }
+        }
+
+        for (const e of selectedEmps.filter((x) => x.registrarPago)) {
+          const key = this.normalizeEmpName(e.nombre, e.apellido);
+          const emp = currentEmployees.find((ce) => this.normalizeEmpName(ce.nombre, ce.apellido) === key);
+          if (!emp) {
+            stats.errors++;
+            continue;
+          }
+          const payKey = `${emp.id}|${e.periodo_inicio.slice(0, 10)}|${e.periodo_fin.slice(0, 10)}`;
+          if (existingPayKeys.has(payKey)) {
+            stats.skippedPays++;
+            continue;
+          }
+          try {
+            const resp = await firstValueFrom(
+              this.dataService.registrarPagoNomina({
+                idempleado: emp.id,
+                idcliente: this.ids,
+                idcreador: this.tenantId,
+                periodo_inicio: e.periodo_inicio,
+                periodo_fin: e.periodo_fin,
+                salario_bruto: e.salario_bruto,
+                deducciones: e.deducciones,
+                fecha_pago: e.fecha_pago,
+                reflejarEnContabilidad: plan.reflectPayrollInAccounting
+              })
+            );
+            if (resp?.ok) {
+              stats.pays++;
+              existingPayKeys.add(payKey);
+            } else {
+              stats.errors++;
+            }
+          } catch {
+            stats.errors++;
+          }
+        }
+      }
+
+      // 6. Insert selected Fixed Assets (Activos Fijos)
+      const selectedAssets = u.fixedAssets.filter((a) => a.selected && Number(a.costo) > 0);
+      for (const a of selectedAssets) {
+        this.smartApplyProgress = `Registrando activo fijo (${a.descripcion})...`;
+        try {
+          const resp = await firstValueFrom(
+            this.dataService.crearActivoFijo({
+              idcliente: this.ids,
+              idcreador: this.tenantId,
+              codigo: a.codigo,
+              descripcion: a.descripcion,
+              fecha_adquisicion: a.fecha_adquisicion,
+              costo: a.costo,
+              valor_residual: a.valor_residual,
+              vida_util: a.vida_util,
+              meses_transcurridos: 0,
+              depreciacion_acumulada: a.depreciacion_acumulada,
+              estado: a.estado || 'En uso'
+            })
+          );
+          if (resp?.ok) stats.assets++;
+          else stats.errors++;
+        } catch {
+          stats.errors++;
+        }
+      }
+
+      // 7. Insert selected Taxes (Impuestos)
+      const selectedTaxes = u.taxes.filter((t) => t.selected && (Number(t.monto_declarado) > 0 || Number(t.monto_pagado) > 0));
+      for (const t of selectedTaxes) {
+        this.smartApplyProgress = `Registrando impuesto (${t.tipo_impuesto})...`;
+        try {
+          const resp = await firstValueFrom(
+            this.dataService.crearDeclaracionImpuesto({
+              idcliente: this.ids,
+              idcreador: this.tenantId,
+              fecha: t.fecha_pago || new Date().toISOString().slice(0, 10),
+              tipo_impuesto: t.tipo_impuesto,
+              periodo_declarado: t.periodo,
+              base_imponible: t.base_imponible,
+              monto_declarado: t.monto_declarado,
+              monto_pagado: t.monto_pagado,
+              fecha_pago: t.fecha_pago,
+              referencia: t.referencia,
+              banco: '',
+              estado: t.estado || 'Pendiente',
+              observacion: t.reason
+            })
+          );
+          if (resp?.ok) stats.taxes++;
+          else stats.errors++;
+        } catch {
+          stats.errors++;
+        }
+      }
+
+      // 8. Mark document as Procesado (status = 3)
+      if (plan.doc?.id) {
+        try {
+          await firstValueFrom(
+            this.dataService.actualizarDocumento({
+              id: plan.doc.id,
+              idcliente: this.ids,
+              nombre: plan.doc.nombre,
+              status: 3
+            })
+          );
+          plan.doc.status = 3;
+        } catch {
+          // non-blocking
+        }
+      }
+
+      const parts: string[] = [];
+      if (stats.cats > 0) parts.push(`${stats.cats} cuenta(s) en Catálogo`);
+      if (stats.movs > 0) parts.push(`${stats.movs} asiento(s) en Contabilidad`);
+      if (stats.emps > 0) parts.push(`${stats.emps} empleado(s) en Nómina`);
+      if (stats.pays > 0) parts.push(`${stats.pays} pago(s) en Nómina`);
+      if (stats.skippedPays > 0) parts.push(`${stats.skippedPays} pago(s) ya existían`);
+      if (stats.cxc > 0) parts.push(`${stats.cxc} factura(s) en CxC`);
+      if (stats.cxp > 0) parts.push(`${stats.cxp} cuenta(s) en CxP`);
+      if (stats.assets > 0) parts.push(`${stats.assets} activo(s) en Activos Fijos`);
+      if (stats.taxes > 0) parts.push(`${stats.taxes} registro(s) en Impuestos`);
+
+      plan.savedSummary = parts.length > 0 ? `Ubicado: ${parts.join(' · ')}.` : 'Sin nuevos registros (ya estaban registrados).';
+      plan.status = 'saved';
+      this.smartApplyProgress = '';
+
+      if (refreshAfter) {
+        this.getCategoriesByTipo();
+        this.getmovimientos();
+        this.getFacturas();
+        this.getCxp();
+        this.getActivosFijos();
+        this.getEmpleados();
+        this.getPagosNomina();
+        this.getDeclaracionesImpuestos();
+        this.documentos();
+        this.evaluarProcesoConIa(true);
+        this.showNotification(plan.savedSummary, stats.errors > 0 && parts.length === 0 ? 'error' : 'success');
+      }
+      return true;
+    } catch (err: any) {
+      plan.status = 'error';
+      plan.errorMessage = err?.message || 'Error al ubicar los datos en sus secciones.';
+      this.smartApplyProgress = '';
+      if (refreshAfter) this.showNotification(plan.errorMessage!, 'error');
+      return false;
+    }
+  }
+
+  async applyAllSmartDocumentPlans() {
+    const pending = this.smartDocPlans.filter((p) => p.status === 'pending');
+    if (pending.length === 0) return;
+
+    this.isApplyingAllDocs = true;
+    let okCount = 0;
+    for (const plan of pending) {
+      const ok = await this.applySmartDocumentPlan(plan, false);
+      if (ok) okCount++;
+    }
+    this.getCategoriesByTipo();
+    this.getmovimientos();
+    this.getFacturas();
+    this.getCxp();
+    this.getActivosFijos();
+    this.getEmpleados();
+    this.getPagosNomina();
+    this.getDeclaracionesImpuestos();
+    this.documentos();
+    this.evaluarProcesoConIa(true);
+    this.isApplyingAllDocs = false;
+    this.smartApplyProgress = '';
+    this.showNotification(`Se ubicaron los datos de ${okCount} documento(s) en sus secciones correspondientes.`, 'success');
   }
 
   async applyDocumentAnalysisItem(item: DocumentAnalysisItem, refreshAfter = true): Promise<boolean> {

@@ -631,10 +631,414 @@
           </button>
 
           <input #fileInput type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,.csv,.doc,.docx" (change)="onFileSelected($event)" class="hidden">
-          <button type="button" [disabled]="uploadingDocuments" (click)="fileInput.click()" class="flex items-center gap-2 px-4 py-2 border border-gray-200 dark:border-slate-700 dark:bg-slate-900 text-navy-800 dark:text-slate-200 rounded-xl text-sm font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all shadow-sm disabled:opacity-50">
+          <button type="button" [disabled]="uploadingDocuments || isAnalyzingAllDocs" (click)="fileInput.click()" class="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm disabled:opacity-50">
             <lucide-icon [img]="Upload" class="w-4 h-4"></lucide-icon>
-            <span>{{ uploadingDocuments ? 'Subiendo...' : 'Subir Documento(s)' }}</span>
+            <span>{{ uploadingDocuments ? 'Subiendo...' : 'Subir PDF / Excel / Imagen' }}</span>
           </button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/25 text-xs">
+        <div class="text-emerald-900 dark:text-emerald-200">
+          <strong>Motor Inteligente PDF + Excel:</strong> sube cualquier PDF, Excel o foto — la IA lee todo el documento, separa <strong>qué sirve</strong> y <strong>qué no sirve</strong>, y ubica cada dato en su sección exacta (<em>Nómina, Contabilidad, CxC, CxP, Activos Fijos, Impuestos o Catálogo</em>).
+        </div>
+        <label class="inline-flex items-center gap-2 font-bold text-emerald-800 dark:text-emerald-300 cursor-pointer shrink-0">
+          <input type="checkbox" [(ngModel)]="autoAnalyzeOnUpload" class="rounded">
+          Analizar automáticamente al subir
+        </label>
+      </div>
+
+      <!-- PANEL UNIFICADO: Diagnóstico y Ubicación Inteligente Multi-Sección por IA -->
+      <div *ngIf="smartDocPlans.length > 0" class="bg-white dark:bg-slate-900 rounded-2xl border-2 border-indigo-200 dark:border-indigo-500/40 shadow-md overflow-hidden">
+        <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-800 bg-indigo-50/50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 class="font-bold text-navy-800 dark:text-slate-100 flex items-center gap-2">
+              <lucide-icon [img]="Sparkles" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></lucide-icon>
+              Análisis Completo de Documentos y Ubicación por Sección ({{ smartDocPlans.length }})
+            </h4>
+            <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+              Revisa qué información sirve (y a qué módulo de NOX irá) y qué se descartó. Pulsa <strong>Ubicar en sus secciones</strong> para registrarlo automáticamente.
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span *ngIf="smartApplyProgress" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+              {{ smartApplyProgress }}
+            </span>
+            <button
+              type="button"
+              (click)="applyAllSmartDocumentPlans()"
+              [disabled]="isApplyingAllDocs"
+              class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:opacity-40"
+            >
+              {{ isApplyingAllDocs ? 'Ubicando...' : 'Ubicar todos en sus secciones' }}
+            </button>
+            <button
+              type="button"
+              (click)="clearSmartDocPlans()"
+              [disabled]="isApplyingAllDocs"
+              class="px-3 py-2 border border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-gray-50 dark:hover:bg-slate-800"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
+
+        <div class="divide-y divide-gray-100 dark:divide-slate-800">
+          <div *ngFor="let plan of smartDocPlans" class="p-5 space-y-4">
+            <!-- Encabezado del documento analizado -->
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="space-y-1 min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-extrabold text-sm text-navy-800 dark:text-slate-100 truncate">{{ plan.fileName }}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                    {{ plan.documentType }}
+                  </span>
+                  <span *ngIf="plan.pageOrSheetInfo" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300">
+                    {{ plan.pageOrSheetInfo }}
+                  </span>
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                    [ngClass]="{
+                      'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300': plan.confidence === 'alta',
+                      'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300': plan.confidence === 'media',
+                      'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300': plan.confidence === 'baja'
+                    }"
+                  >
+                    Confianza {{ plan.confidence }}
+                  </span>
+                  <span *ngIf="plan.totalDetectedAmount > 0" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-navy-800 text-white dark:bg-slate-700">
+                    Total detectado: ${{ plan.totalDetectedAmount | number:'1.2-2' }}
+                  </span>
+                </div>
+                <p class="text-xs text-gray-600 dark:text-slate-300">{{ plan.summary }}</p>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <span *ngIf="plan.status === 'saved'" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                  {{ plan.savedSummary || 'Ubicado correctamente' }}
+                </span>
+                <button
+                  *ngIf="plan.status !== 'saved'"
+                  type="button"
+                  (click)="applySmartDocumentPlan(plan)"
+                  [disabled]="plan.status === 'saving'"
+                  class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:opacity-40"
+                >
+                  {{
+                    plan.status === 'saving'
+                      ? 'Ubicando...'
+                      : countSelectedSmartItems(plan) > 0
+                      ? 'Ubicar en sus secciones (' + countSelectedSmartItems(plan) + ')'
+                      : 'Marcar como revisado (sin importar)'
+                  }}
+                </button>
+                <button
+                  type="button"
+                  (click)="removeSmartDocPlan(plan)"
+                  class="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800"
+                  title="Quitar tarjeta"
+                >
+                  <lucide-icon [img]="X" class="w-4 h-4"></lucide-icon>
+                </button>
+              </div>
+            </div>
+
+            <!-- BLOQUE 1: QUÉ SÍ SIRVE Y EN QUÉ SECCIÓN VA -->
+            <div *ngIf="plan.isUsefulForAccounting && plan.status !== 'saved'" class="rounded-xl border border-emerald-200/80 dark:border-emerald-500/30 bg-emerald-50/30 dark:bg-emerald-500/5 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  ✓ Qué SÍ sirve y a qué sección de NOX irá
+                </p>
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    *ngIf="plan.usefulItems.employees.length > 0"
+                    type="button"
+                    (click)="plan.activePreviewSection = 'nomina'"
+                    [ngClass]="plan.activePreviewSection === 'nomina' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all"
+                  >
+                    Nómina ({{ plan.usefulItems.employees.length }})
+                  </button>
+                  <button
+                    *ngIf="plan.usefulItems.movements.length > 0"
+                    type="button"
+                    (click)="plan.activePreviewSection = 'movimientos'"
+                    [ngClass]="plan.activePreviewSection === 'movimientos' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all"
+                  >
+                    Contabilidad ({{ plan.usefulItems.movements.length }})
+                  </button>
+                  <button
+                    *ngIf="plan.usefulItems.invoices.length > 0"
+                    type="button"
+                    (click)="plan.activePreviewSection = 'cxc'"
+                    [ngClass]="plan.activePreviewSection === 'cxc' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all"
+                  >
+                    Facturas CxC ({{ plan.usefulItems.invoices.length }})
+                  </button>
+                  <button
+                    *ngIf="plan.usefulItems.payables.length > 0"
+                    type="button"
+                    (click)="plan.activePreviewSection = 'cxp'"
+                    [ngClass]="plan.activePreviewSection === 'cxp' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all"
+                  >
+                    Por Pagar CxP ({{ plan.usefulItems.payables.length }})
+                  </button>
+                  <button
+                    *ngIf="plan.usefulItems.fixedAssets.length > 0"
+                    type="button"
+                    (click)="plan.activePreviewSection = 'activos'"
+                    [ngClass]="plan.activePreviewSection === 'activos' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all"
+                  >
+                    Activos Fijos ({{ plan.usefulItems.fixedAssets.length }})
+                  </button>
+                  <button
+                    *ngIf="plan.usefulItems.taxes.length > 0"
+                    type="button"
+                    (click)="plan.activePreviewSection = 'impuestos'"
+                    [ngClass]="plan.activePreviewSection === 'impuestos' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all"
+                  >
+                    Impuestos ({{ plan.usefulItems.taxes.length }})
+                  </button>
+                  <button
+                    *ngIf="plan.usefulItems.categories.length > 0"
+                    type="button"
+                    (click)="plan.activePreviewSection = 'categorias'"
+                    [ngClass]="plan.activePreviewSection === 'categorias' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all"
+                  >
+                    Catálogo ({{ plan.usefulItems.categories.length }})
+                  </button>
+                </div>
+              </div>
+
+              <!-- Preview: NÓMINA -->
+              <div *ngIf="plan.activePreviewSection === 'nomina' && plan.usefulItems.employees.length > 0" class="space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-600 dark:text-slate-300">
+                  <span>Destino: <strong>Pestaña Nómina (Empleados + Pagos)</strong></span>
+                  <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input type="checkbox" [(ngModel)]="plan.reflectPayrollInAccounting" class="rounded">
+                    Reflejar pagos también en Contabilidad (como Gasto)
+                  </label>
+                </div>
+                <div class="overflow-auto max-h-56 rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  <table class="w-full text-left text-xs">
+                    <thead class="sticky top-0 bg-gray-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-gray-400">
+                      <tr>
+                        <th class="px-3 py-2 w-8"></th>
+                        <th class="px-3 py-2">Colaborador</th>
+                        <th class="px-3 py-2">Período</th>
+                        <th class="px-3 py-2 text-right">Sal. Mensual</th>
+                        <th class="px-3 py-2 text-right">Bruto</th>
+                        <th class="px-3 py-2 text-right">Deducciones</th>
+                        <th class="px-3 py-2 text-right">Neto</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                      <tr *ngFor="let e of plan.usefulItems.employees">
+                        <td class="px-3 py-2"><input type="checkbox" [(ngModel)]="e.selected" class="rounded"></td>
+                        <td class="px-3 py-2 font-bold text-navy-800 dark:text-slate-100">{{ e.nombre }} {{ e.apellido }} <span class="text-[10px] font-normal text-gray-400">{{ e.cargo }}</span></td>
+                        <td class="px-3 py-2 text-gray-500">{{ e.periodo || (e.periodo_inicio + ' → ' + e.periodo_fin) }}</td>
+                        <td class="px-3 py-2 text-right text-gray-500">${{ e.salario_mensual | number:'1.2-2' }}</td>
+                        <td class="px-3 py-2 text-right font-semibold">${{ e.salario_bruto | number:'1.2-2' }}</td>
+                        <td class="px-3 py-2 text-right text-red-500">-${{ e.deducciones | number:'1.2-2' }}</td>
+                        <td class="px-3 py-2 text-right font-bold text-emerald-700 dark:text-emerald-400">${{ e.salario_neto | number:'1.2-2' }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Preview: CONTABILIDAD / MOVIMIENTOS -->
+              <div *ngIf="plan.activePreviewSection === 'movimientos' && plan.usefulItems.movements.length > 0" class="overflow-auto max-h-60 rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table class="w-full text-left text-xs">
+                  <thead class="sticky top-0 bg-gray-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-gray-400">
+                    <tr>
+                      <th class="px-3 py-2 w-8"></th>
+                      <th class="px-3 py-2">Fecha</th>
+                      <th class="px-3 py-2">Tipo</th>
+                      <th class="px-3 py-2">Categoría</th>
+                      <th class="px-3 py-2">Descripción</th>
+                      <th class="px-3 py-2 text-right">Monto ($)</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                    <tr *ngFor="let m of plan.usefulItems.movements">
+                      <td class="px-3 py-2"><input type="checkbox" [(ngModel)]="m.selected" class="rounded"></td>
+                      <td class="px-3 py-2 whitespace-nowrap text-gray-500">{{ m.date }}</td>
+                      <td class="px-3 py-2">
+                        <select [(ngModel)]="m.tipo" class="px-2 py-1 rounded-lg bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-[11px] font-semibold">
+                          <option value="Ingreso">Ingreso</option>
+                          <option value="Gasto">Gasto</option>
+                          <option value="Costo">Costo</option>
+                          <option value="Activo">Activo</option>
+                          <option value="Pasivo">Pasivo</option>
+                          <option value="Patrimonio">Patrimonio</option>
+                        </select>
+                      </td>
+                      <td class="px-3 py-2">
+                        <input [(ngModel)]="m.suggestedCategoryName" type="text" class="w-36 px-2 py-1 rounded-lg bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-[11px]">
+                      </td>
+                      <td class="px-3 py-2">
+                        <input [(ngModel)]="m.description" type="text" class="w-full min-w-[160px] px-2 py-1 rounded-lg bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-[11px]">
+                      </td>
+                      <td class="px-3 py-2 text-right">
+                        <input [(ngModel)]="m.amount" type="number" step="0.01" class="w-24 text-right px-2 py-1 rounded-lg bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-[11px] font-bold">
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Preview: FACTURAS CxC -->
+              <div *ngIf="plan.activePreviewSection === 'cxc' && plan.usefulItems.invoices.length > 0" class="overflow-auto max-h-56 rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table class="w-full text-left text-xs">
+                  <thead class="sticky top-0 bg-gray-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-gray-400">
+                    <tr>
+                      <th class="px-3 py-2 w-8"></th>
+                      <th class="px-3 py-2">Cliente</th>
+                      <th class="px-3 py-2">Concepto</th>
+                      <th class="px-3 py-2">Emisión / Venc.</th>
+                      <th class="px-3 py-2">Estado</th>
+                      <th class="px-3 py-2 text-right">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                    <tr *ngFor="let i of plan.usefulItems.invoices">
+                      <td class="px-3 py-2"><input type="checkbox" [(ngModel)]="i.selected" class="rounded"></td>
+                      <td class="px-3 py-2 font-bold">{{ i.cliente_final }}</td>
+                      <td class="px-3 py-2">{{ i.concepto }}</td>
+                      <td class="px-3 py-2 text-gray-500">{{ i.fecha_emision }} → {{ i.fecha_vencimiento }}</td>
+                      <td class="px-3 py-2">{{ i.estado }}</td>
+                      <td class="px-3 py-2 text-right font-bold">${{ i.subtotal | number:'1.2-2' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Preview: CUENTAS POR PAGAR CxP -->
+              <div *ngIf="plan.activePreviewSection === 'cxp' && plan.usefulItems.payables.length > 0" class="overflow-auto max-h-56 rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table class="w-full text-left text-xs">
+                  <thead class="sticky top-0 bg-gray-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-gray-400">
+                    <tr>
+                      <th class="px-3 py-2 w-8"></th>
+                      <th class="px-3 py-2">Proveedor</th>
+                      <th class="px-3 py-2">Factura</th>
+                      <th class="px-3 py-2">Vencimiento</th>
+                      <th class="px-3 py-2">Estado</th>
+                      <th class="px-3 py-2 text-right">Saldo</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                    <tr *ngFor="let p of plan.usefulItems.payables">
+                      <td class="px-3 py-2"><input type="checkbox" [(ngModel)]="p.selected" class="rounded"></td>
+                      <td class="px-3 py-2 font-bold">{{ p.proveedor }}</td>
+                      <td class="px-3 py-2">{{ p.factura }}</td>
+                      <td class="px-3 py-2 text-gray-500">{{ p.fecha_vencimiento }}</td>
+                      <td class="px-3 py-2">{{ p.estado }}</td>
+                      <td class="px-3 py-2 text-right font-bold text-red-600 dark:text-red-400">${{ p.saldo | number:'1.2-2' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Preview: ACTIVOS FIJOS -->
+              <div *ngIf="plan.activePreviewSection === 'activos' && plan.usefulItems.fixedAssets.length > 0" class="overflow-auto max-h-56 rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table class="w-full text-left text-xs">
+                  <thead class="sticky top-0 bg-gray-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-gray-400">
+                    <tr>
+                      <th class="px-3 py-2 w-8"></th>
+                      <th class="px-3 py-2">Código</th>
+                      <th class="px-3 py-2">Descripción</th>
+                      <th class="px-3 py-2 text-right">Costo</th>
+                      <th class="px-3 py-2 text-right">Deprec. Acum.</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                    <tr *ngFor="let a of plan.usefulItems.fixedAssets">
+                      <td class="px-3 py-2"><input type="checkbox" [(ngModel)]="a.selected" class="rounded"></td>
+                      <td class="px-3 py-2 font-mono">{{ a.codigo }}</td>
+                      <td class="px-3 py-2 font-bold">{{ a.descripcion }}</td>
+                      <td class="px-3 py-2 text-right font-bold">${{ a.costo | number:'1.2-2' }}</td>
+                      <td class="px-3 py-2 text-right text-amber-600">-${{ a.depreciacion_acumulada | number:'1.2-2' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Preview: IMPUESTOS -->
+              <div *ngIf="plan.activePreviewSection === 'impuestos' && plan.usefulItems.taxes.length > 0" class="overflow-auto max-h-56 rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table class="w-full text-left text-xs">
+                  <thead class="sticky top-0 bg-gray-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-gray-400">
+                    <tr>
+                      <th class="px-3 py-2 w-8"></th>
+                      <th class="px-3 py-2">Impuesto</th>
+                      <th class="px-3 py-2">Período</th>
+                      <th class="px-3 py-2">Estado</th>
+                      <th class="px-3 py-2 text-right">Declarado</th>
+                      <th class="px-3 py-2 text-right">Pagado</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                    <tr *ngFor="let t of plan.usefulItems.taxes">
+                      <td class="px-3 py-2"><input type="checkbox" [(ngModel)]="t.selected" class="rounded"></td>
+                      <td class="px-3 py-2 font-bold">{{ t.tipo_impuesto }}</td>
+                      <td class="px-3 py-2 text-gray-500">{{ t.periodo }}</td>
+                      <td class="px-3 py-2">{{ t.estado }}</td>
+                      <td class="px-3 py-2 text-right font-bold">${{ t.monto_declarado | number:'1.2-2' }}</td>
+                      <td class="px-3 py-2 text-right text-emerald-600">${{ t.monto_pagado | number:'1.2-2' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Preview: CATÁLOGO -->
+              <div *ngIf="plan.activePreviewSection === 'categorias' && plan.usefulItems.categories.length > 0" class="overflow-auto max-h-56 rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <table class="w-full text-left text-xs">
+                  <thead class="sticky top-0 bg-gray-50 dark:bg-slate-800 text-[10px] font-bold uppercase text-gray-400">
+                    <tr>
+                      <th class="px-3 py-2 w-8"></th>
+                      <th class="px-3 py-2">Código</th>
+                      <th class="px-3 py-2">Nombre de Cuenta</th>
+                      <th class="px-3 py-2">Tipo</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                    <tr *ngFor="let c of plan.usefulItems.categories">
+                      <td class="px-3 py-2"><input type="checkbox" [(ngModel)]="c.selected" [disabled]="!!c.alreadyExists" class="rounded"></td>
+                      <td class="px-3 py-2 font-mono text-gray-500">{{ c.codigo || '—' }}</td>
+                      <td class="px-3 py-2 font-bold">{{ c.nombre }}</td>
+                      <td class="px-3 py-2">{{ c.tipo }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- BLOQUE 2: QUÉ NO SE IMPORTA (DESCARTADO POR LA IA) -->
+            <div *ngIf="plan.discardedItems.length > 0 && plan.status !== 'saved'" class="rounded-xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50/50 dark:bg-amber-500/5 p-3.5 space-y-2">
+              <button
+                type="button"
+                (click)="plan.showDiscarded = !plan.showDiscarded"
+                class="w-full flex items-center justify-between text-left text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300"
+              >
+                <span>⊘ Qué NO se importa / Descartado por la IA ({{ plan.discardedItems.length }})</span>
+                <span class="text-[11px] font-semibold">{{ plan.showDiscarded ? 'Ocultar' : 'Ver detalle' }}</span>
+              </button>
+              <ul *ngIf="plan.showDiscarded" class="space-y-1 text-xs text-amber-900 dark:text-amber-200/90">
+                <li *ngFor="let d of plan.discardedItems" class="flex items-start gap-2">
+                  <span class="font-bold">•</span>
+                  <span><strong>{{ d.label }}:</strong> {{ d.reason }}</span>
+                </li>
+              </ul>
+            </div>
+
+            <p *ngIf="plan.errorMessage" class="text-xs text-red-500 dark:text-red-400 font-semibold">{{ plan.errorMessage }}</p>
+          </div>
         </div>
       </div>
 
