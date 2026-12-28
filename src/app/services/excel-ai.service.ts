@@ -23,6 +23,7 @@ export interface ParsedExcelSheet {
   headers: string[];
   rows: Record<string, any>[];
   totalRawRows: number;
+  rawMatrix?: string[][];
 }
 
 export interface ParsedExcelWorkbook {
@@ -214,8 +215,24 @@ export class ExcelAiService {
         const cleanMatrix = this.trimTrailingEmptyRows(matrix);
         if (cleanMatrix.length < 2) continue;
 
+        const strMatrix = cleanMatrix.map(r => (Array.isArray(r) ? r.map(c => this.cellToString(c)) : []));
         const headerIdx = this.detectHeaderRowIndex(cleanMatrix);
-        if (headerIdx === -1) continue;
+
+        // Allow Peachtree Financial Statements (Balance Sheet / 12-Period Income Statement) even without standard header row
+        if (headerIdx === -1) {
+          if (this.isPeachtreeFinancialStatementMatrix(strMatrix)) {
+            sheets.push({
+              workbookName: file.name,
+              sheetName,
+              headerRowIndex: 1,
+              headers: ['Cuenta', 'Valor'],
+              rows: [],
+              totalRawRows: strMatrix.length,
+              rawMatrix: strMatrix
+            });
+          }
+          continue;
+        }
 
         const rawHeaders = cleanMatrix[headerIdx] || [];
         const headers = rawHeaders.map((h, i) => {
@@ -242,14 +259,15 @@ export class ExcelAiService {
           }
         }
 
-        if (rows.length > 0) {
+        if (rows.length > 0 || this.isPeachtreeFinancialStatementMatrix(strMatrix)) {
           sheets.push({
             workbookName: file.name,
             sheetName,
             headerRowIndex: headerIdx + 1,
             headers,
             rows,
-            totalRawRows: rows.length
+            totalRawRows: rows.length || strMatrix.length,
+            rawMatrix: strMatrix
           });
         }
       }
@@ -394,6 +412,19 @@ export class ExcelAiService {
 
       // Pass 1: Extract categories first so movements can match against them
       for (const sheet of wb.sheets) {
+        if (sheet.rawMatrix && this.isPeachtreeFinancialStatementMatrix(sheet.rawMatrix)) {
+          const { cats, movs, label } = this.extractPeachtreeFinancialStatement(sheet, existingCategories, existingCatByNorm, proposedCatSet);
+          categories.push(...cats);
+          movements.push(...movs);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'movimientos',
+            rowCount: movs.length,
+            note: `${label}: ${cats.length} cuentas y ${movs.length} movimientos detectados`
+          });
+          continue;
+        }
         if (this.isPeachtreeChartSheet(sheet)) {
           const extracted = this.extractPeachtreeCategories(sheet, existingCatByNorm, proposedCatSet);
           categories.push(...extracted);
@@ -422,6 +453,7 @@ export class ExcelAiService {
 
       // Pass 2: Extract other modules
       for (const sheet of wb.sheets) {
+        if (sheet.rawMatrix && this.isPeachtreeFinancialStatementMatrix(sheet.rawMatrix)) continue;
         if (this.isPeachtreeChartSheet(sheet)) continue;
         if (this.isPeachtreeJournalSheet(sheet)) {
           const extracted = this.extractPeachtreeJournalMovements(sheet, existingCategories, categories);
@@ -1300,6 +1332,145 @@ export class ExcelAiService {
   }
 
   // ==================== PEACHTREE / SAGE 50 AUTO-DETECTION ====================
+
+  private isPeachtreeFinancialStatementMatrix(matrix: string[][]): boolean {
+    const firstCols = matrix.map(r => this.normalizeText(r[0] || ''));
+    const has = (t: string) => firstCols.some(c => c === t);
+    const hasPeriod = matrix.slice(0, 12).some(r => r.some(c => /^period\s+\d+$/i.test(String(c || '').trim())));
+    const isBs = (has('assets') || has('current assets') || has('property and equipment')) &&
+      (has('liabilities and capital') || has('current liabilities') || firstCols.some(c => c.startsWith('total assets')));
+    const isPl = (has('revenues') || has('income') || has('ingresos')) &&
+      (has('expenses') || has('cost of sales') || has('gastos') || has('net income') || hasPeriod);
+    return isBs || isPl;
+  }
+
+  private extractPeachtreeFinancialStatement(
+    sheet: ParsedExcelSheet,
+    existingCategories: AiCategoryOption[],
+    existingCatByNorm: Map<string, AiCategoryOption>,
+    proposedCatSet: Set<string>
+  ): { cats: ExcelCategoryProposal[]; movs: ExcelMovementProposal[]; label: string } {
+    const matrix = sheet.rawMatrix || [];
+    const year = new Date().getFullYear();
+    const cats: ExcelCategoryProposal[] = [];
+    const movs: ExcelMovementProposal[] = [];
+
+    const firstCols = matrix.map(r => this.normalizeText(r[0] || ''));
+    const has = (t: string) => firstCols.some(c => c === t);
+    const isBs = (has('assets') || has('current assets')) && (has('liabilities and capital') || has('current liabilities') || firstCols.some(c => c.startsWith('total assets')));
+
+    const ensureCat = (name: string, tipo: AccountType, idx: number) => {
+      const norm = this.normalizeText(name);
+      const existing = existingCatByNorm.get(norm);
+      if (!proposedCatSet.has(norm)) {
+        proposedCatSet.add(norm);
+        cats.push({
+          id: `pt-fs-cat-${sheet.workbookName}-${idx}`,
+          selected: !existing,
+          workbookName: sheet.workbookName,
+          sheetName: sheet.sheetName,
+          name,
+          tipo,
+          alreadyExists: !!existing,
+          reason: `Peachtree ${isBs ? 'Balance Sheet' : 'Income Statement'} (${tipo})`
+        });
+      }
+      return existing ? existing.id : null;
+    };
+
+    if (isBs) {
+      let section: 'none' | 'asset' | 'liab' | 'eq' = 'none';
+      matrix.forEach((row, idx) => {
+        const label = String(row[0] || '').trim();
+        const norm = this.normalizeText(label);
+        if (!label) return;
+        if (['assets', 'current assets', 'property and equipment', 'other assets', 'activos'].includes(norm)) { section = 'asset'; return; }
+        if (['liabilities and capital', 'current liabilities', 'long-term liabilities', 'long term liabilities', 'pasivos'].includes(norm)) { section = 'liab'; return; }
+        if (['capital', 'equity', 'patrimonio'].includes(norm)) { section = 'eq'; return; }
+        if (/^total\b/.test(norm) || norm === 'net income' || norm === 'utilidad neta' || section === 'none') return;
+
+        let val: number | null = null;
+        for (let c = 1; c < row.length; c++) {
+          const cell = String(row[c] || '').trim();
+          if (cell !== '' && /^-?[\d,.$()]+$/.test(cell)) { val = this.parseAmount(cell); break; }
+        }
+        if (val === null || Math.abs(val) < 0.005) return;
+
+        const tipo: AccountType = section === 'asset' ? 'Activo' : section === 'liab' ? 'Pasivo' : 'Patrimonio';
+        const catId = ensureCat(label, tipo, idx);
+        movs.push({
+          id: `pt-bs-mov-${sheet.workbookName}-${idx}`,
+          selected: true,
+          workbookName: sheet.workbookName,
+          sheetName: sheet.sheetName,
+          rowNumber: idx + 1,
+          date: `${year}-12-31`,
+          description: `Saldo Balance Peachtree · ${label}`,
+          reference: 'BS-PEACHTREE',
+          amount: Math.round(val * 100) / 100,
+          tipo,
+          categoryId: catId,
+          suggestedCategoryName: label,
+          confidence: 0.96,
+          reason: `Peachtree Balance Sheet (${tipo})`,
+          status: 'ready'
+        });
+      });
+      return { cats, movs, label: 'Peachtree Balance Sheet' };
+    }
+
+    // Income Statement (Period 1..12 or single column)
+    const periodCols: { col: number; label: string; date: string }[] = [];
+    for (let r = 0; r < Math.min(10, matrix.length); r++) {
+      for (let c = 1; c < matrix[r].length; c++) {
+        const mPer = /^period\s+(\d{1,2})$/i.exec(String(matrix[r][c] || '').trim());
+        if (mPer) {
+          const p = Math.max(1, Math.min(12, parseInt(mPer[1], 10)));
+          periodCols.push({ col: c, label: `Period ${p}`, date: `${year}-${String(p).padStart(2, '0')}-28` });
+        }
+      }
+      if (periodCols.length > 0) break;
+    }
+    if (periodCols.length === 0) periodCols.push({ col: 1, label: 'Total', date: `${year}-12-28` });
+
+    let sec: 'none' | 'Ingreso' | 'Costo' | 'Gasto' = 'none';
+    matrix.forEach((row, idx) => {
+      const label = String(row[0] || '').trim();
+      const norm = this.normalizeText(label);
+      if (!label) return;
+      if (['revenues', 'income', 'ingresos'].includes(norm)) { sec = 'Ingreso'; return; }
+      if (['cost of sales', 'cost of goods sold', 'costo de ventas'].includes(norm)) { sec = 'Costo'; return; }
+      if (['expenses', 'operating expenses', 'gastos'].includes(norm)) { sec = 'Gasto'; return; }
+      if (/^total\b/.test(norm) || ['gross profit', 'net income', 'utilidad bruta', 'utilidad neta'].includes(norm) || sec === 'none') return;
+
+      const catId = ensureCat(label, sec, idx);
+      for (const pc of periodCols) {
+        const raw = row[pc.col];
+        if (!raw || String(raw).trim() === '') continue;
+        const val = Math.round(this.parseAmount(raw) * 100) / 100;
+        if (Math.abs(val) < 0.005) continue;
+        movs.push({
+          id: `pt-pl-mov-${sheet.workbookName}-${idx}-${pc.col}`,
+          selected: true,
+          workbookName: sheet.workbookName,
+          sheetName: sheet.sheetName,
+          rowNumber: idx + 1,
+          date: pc.date,
+          description: `${label} (${pc.label} · Peachtree)`,
+          reference: `PL-${pc.label.replace(/\s+/g, '')}`,
+          amount: val,
+          tipo: sec,
+          categoryId: catId,
+          suggestedCategoryName: label,
+          confidence: 0.96,
+          reason: `Peachtree Income Statement (${sec})`,
+          status: 'ready'
+        });
+      }
+    });
+
+    return { cats, movs, label: 'Peachtree Income Statement' };
+  }
 
   private isPeachtreeChartSheet(sheet: ParsedExcelSheet): boolean {
     const hdrs = sheet.headers.map(h => this.normalizeText(h));
