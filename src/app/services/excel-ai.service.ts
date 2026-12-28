@@ -91,19 +91,80 @@ export interface ExcelEmployeeProposal {
   selected: boolean;
   workbookName: string;
   sheetName: string;
+  codigo?: string;
+  cedula?: string;
+  estado?: string;
+  periodo?: string;
   nombre: string;
   apellido: string;
   cargo: string;
   salario_base: number;
+  salario_mensual?: number;
+  horas_extras?: number;
   deducciones: number;
   salario_neto: number;
+  costo_empleador?: number;
+  servicios_profesionales?: number;
+  referencia?: string;
   fecha_ingreso: string;
   periodo_inicio: string;
   periodo_fin: string;
   fecha_pago: string;
   registrarPago: boolean;
   reflejarEnContabilidad: boolean;
+  isMasterOnly?: boolean;
   reason: string;
+}
+
+export interface PayrollMasterEmployee {
+  id: string;
+  selected: boolean;
+  codigo: string;
+  nombre: string;
+  apellido: string;
+  cedula: string;
+  cargo: string;
+  departamento: string;
+  salario_mensual: number;
+  tasa_hora: number;
+  estado: 'Activo' | 'Inactivo' | 'Por confirmar';
+  forma_pago: string;
+  fecha_ingreso: string;
+  observaciones: string;
+}
+
+export interface PayrollWorkbookKpis {
+  activeEmployees: number;
+  totalMasterEmployees: number;
+  quincenaBruto: number;
+  quincenaDeducciones: number;
+  quincenaNeto: number;
+  quincenaCssSipe: number;
+  quincenaAportesPatronales: number;
+  quincenaReservas: number;
+  quincenaServiciosProf: number;
+  quincenaCostoTotal: number;
+  totalPlanillaBruto: number;
+  totalPlanillaDeducciones: number;
+  totalPlanillaNeto: number;
+  totalPlanillaCostoEmpleador: number;
+  annualCost: number;
+}
+
+export interface PayrollParseResult {
+  isPayroll: boolean;
+  fileName: string;
+  activePeriod: string;
+  activePeriodLabel: string;
+  periods: string[];
+  masterEmployees: PayrollMasterEmployee[];
+  payments: ExcelEmployeeProposal[];
+  kpis: PayrollWorkbookKpis;
+  sheetsDetected: string[];
+  recommendedAmount: number;
+  aiSummaryText: string;
+  aiShortDescription: string;
+  warnings: string[];
 }
 
 export interface ExcelPayableProposal {
@@ -609,6 +670,19 @@ export class ExcelAiService {
       name.includes('conciliacion') ||
       name.includes('detalle_pendientes') ||
       name.includes('dashboard') ||
+      name.includes('junta_directiva') ||
+      name.includes('junta directiva') ||
+      name === 'panel' ||
+      name.includes('horas_extras') ||
+      name.includes('horas extras') ||
+      name.includes('comprobante') ||
+      name.includes('decimo_tercer') ||
+      name.includes('decimo tercer') ||
+      name.includes('vacacion') ||
+      name.includes('deducciones_aportes') ||
+      name.includes('deducciones y aportes') ||
+      name.includes('he_resumen') ||
+      name.includes('historico') ||
       name.includes('informe') ||
       name.includes('alerta') ||
       name.includes('configuracion') ||
@@ -665,7 +739,10 @@ export class ExcelAiService {
     if (
       name.includes('planilla') ||
       name.includes('nomina') ||
-      ((hasHdr('empleado') || hasHdr('colaborador')) && hasHdr('salario'))
+      name.includes('colaborador') ||
+      name.includes('empleado') ||
+      ((hasHdr('empleado') || hasHdr('colaborador') || hasHdr('nombre completo')) &&
+        (hasHdr('salario') || hasHdr('sueldo') || hasHdr('tasa por hora')))
     ) {
       return 'planilla';
     }
@@ -926,17 +1003,46 @@ export class ExcelAiService {
 
   private extractEmployees(sheet: ParsedExcelSheet): ExcelEmployeeProposal[] {
     const out: ExcelEmployeeProposal[] = [];
+    const normSheet = this.normalizeText(sheet.sheetName);
+    const isMasterSheet =
+      (normSheet.includes('colaborador') || normSheet.includes('empleado')) &&
+      !normSheet.includes('planilla') &&
+      !normSheet.includes('nomina');
 
     sheet.rows.forEach((row, idx) => {
       if (this.isExampleOrTotalRow(row)) return;
 
-      const fullName = this.pickField(row, ['empleado', 'colaborador', 'nombre completo', 'nombre']);
+      const fullName = this.pickField(row, ['nombre completo', 'colaborador', 'empleado', 'nombre']);
+      if (!fullName || fullName.startsWith('(') || fullName.startsWith('—') || fullName.startsWith('-')) return;
+      const normName = this.normalizeText(fullName);
+      if (normName.includes('seleccione') || normName.includes('sin colaborador') || normName === 'total') return;
+
       const apellido = this.pickField(row, ['apellido', 'apellidos']);
-      const salarioBase = this.parseAmount(this.pickField(row, ['salario bruto', 'salario', 'sueldo', 'salario base', 'bruto']));
-      const extras = this.parseAmount(this.pickField(row, ['horas extras']));
-      const bonos = this.parseAmount(this.pickField(row, ['bonificaciones', 'bono']));
-      const salarioTotal = salarioBase + extras + bonos;
-      if (!fullName || salarioTotal <= 0) return;
+      const codigo = this.pickField(row, ['codigo', 'cod']);
+      const cedula = this.pickField(row, ['cedula', 'identificacion', 'id']);
+      const estadoRaw = this.pickField(row, ['estado', 'estado del colaborador']);
+      const estadoNorm = this.normalizeText(estadoRaw);
+
+      const salarioMensual = this.parseAmount(this.pickField(row, ['salario mensual', 'sueldo mensual']));
+      const salarioBrutoCol = this.parseAmount(this.pickField(row, ['salario bruto', 'bruto computable', 'bruto']));
+      const salarioPeriodoCol = this.parseAmount(
+        this.pickField(row, ['salario del periodo', 'salario base del periodo', 'salario base', 'salario', 'sueldo'])
+      );
+      const extras = this.parseAmount(this.pickField(row, ['horas extras y recargos', 'horas extras', 'sobretiempo']));
+      const bonos = this.parseAmount(this.pickField(row, ['bonificaciones salariales', 'bonificaciones', 'bono']));
+      const otrosIng = this.parseAmount(this.pickField(row, ['otros ingresos']));
+
+      let salarioBruto = 0;
+      if (salarioBrutoCol > 0) {
+        // SALARIO BRUTO already includes base + extras + bonos
+        salarioBruto = salarioBrutoCol;
+      } else if (salarioPeriodoCol > 0) {
+        salarioBruto = salarioPeriodoCol + extras + bonos + otrosIng;
+      } else if (salarioMensual > 0) {
+        salarioBruto = salarioMensual;
+      }
+
+      if (salarioBruto <= 0) return;
 
       let nombre = fullName;
       let last = apellido;
@@ -946,40 +1052,72 @@ export class ExcelAiService {
         last = parts.slice(1).join(' ');
       }
 
-      const dedCss = this.parseAmount(this.pickField(row, ['css obrero']));
-      const dedSe = this.parseAmount(this.pickField(row, ['seguro educativo obrero', 'seguro educativo']));
-      const dedIsr = this.parseAmount(this.pickField(row, ['isr']));
-      const dedOtros = this.parseAmount(this.pickField(row, ['otros descuentos', 'deducciones']));
-      const totalDeducciones = Math.round((dedCss + dedSe + dedIsr + dedOtros) * 100) / 100;
-      const netoExcel = this.parseAmount(this.pickField(row, ['neto pagado', 'neto']));
-      const salarioNeto = netoExcel > 0 ? netoExcel : Math.max(0, Math.round((salarioTotal - totalDeducciones) * 100) / 100);
+      const totalDedCol = this.parseAmount(this.pickField(row, ['total deducciones', 'total trabajador']));
+      let totalDeducciones = 0;
+      if (totalDedCol > 0) {
+        totalDeducciones = totalDedCol;
+      } else {
+        const dedCss = this.parseAmount(this.pickField(row, ['seguro social (9.75%)', 'css obrero', 'css trabajador', 'seguro social']));
+        const dedSe = this.parseAmount(this.pickField(row, ['seguro educativo (1.25%)', 'seguro educativo obrero', 'se trabajador', 'seguro educativo']));
+        const dedIsr = this.parseAmount(this.pickField(row, ['impuesto sobre la renta', 'isr']));
+        const dedOtros = this.parseAmount(this.pickField(row, ['otras deducciones autorizadas', 'otras deducciones', 'otros descuentos']));
+        totalDeducciones = dedCss + dedSe + dedIsr + dedOtros;
+      }
+      totalDeducciones = Math.round(totalDeducciones * 100) / 100;
+
+      const netoExcel = this.parseAmount(this.pickField(row, ['salario neto a pagar', 'salario neto', 'neto pagado', 'neto a pagar', 'neto']));
+      const salarioNeto = netoExcel > 0 ? netoExcel : Math.max(0, Math.round((salarioBruto - totalDeducciones) * 100) / 100);
+      const costoEmpleador = this.parseAmount(this.pickField(row, ['costo total empleador', 'costo para la empresa', 'costo empleador']));
 
       const periodoRaw = this.pickField(row, ['periodo']);
       const quincenaRaw = this.normalizeText(this.pickField(row, ['quincena']));
-      const { inicio, fin } = this.resolvePayrollPeriod(periodoRaw, quincenaRaw);
+      const desdeRaw = this.pickField(row, ['desde', 'periodo inicio', 'fecha inicio']);
+      const hastaRaw = this.pickField(row, ['hasta', 'periodo fin', 'fecha fin']);
+      const fallbackPeriod = this.resolvePayrollPeriod(periodoRaw, quincenaRaw);
+      const inicio = desdeRaw ? this.formatDate(desdeRaw) : fallbackPeriod.inicio;
+      const fin = hastaRaw ? this.formatDate(hastaRaw) : fallbackPeriod.fin;
 
-      const cargo = this.pickField(row, ['cargo', 'puesto', 'posicion']) || 'Colaborador';
-      const ingreso = this.formatDate(this.pickField(row, ['fecha ingreso', 'ingreso', 'fecha']));
-      const fechaPago = this.formatDate(this.pickField(row, ['fecha pago', 'fecha de pago'])) || fin;
+      const cargo =
+        this.pickField(row, ['cargo', 'puesto', 'posicion', 'departamento']) ||
+        (cedula ? `Céd. ${cedula}` : 'Colaborador');
+      const ingresoRaw = this.pickField(row, ['fecha de ingreso', 'fecha ingreso', 'ingreso']);
+      const ingreso = ingresoRaw ? this.formatDate(ingresoRaw) : new Date().toISOString().split('T')[0];
+      const fechaPagoRaw = this.pickField(row, ['fecha de pago', 'fecha pago']);
+      const fechaPago = fechaPagoRaw ? this.formatDate(fechaPagoRaw) : fin;
+      const referencia = this.pickField(row, ['referencia de pago', 'referencia']);
+
+      const isConfirmed = !estadoNorm || estadoNorm === 'activo' || estadoNorm === 'borrador' || estadoNorm === 'pagada' || estadoNorm === 'cerrada';
+      const hasPaymentData = !isMasterSheet && Boolean(periodoRaw || desdeRaw || totalDeducciones > 0 || netoExcel > 0);
 
       out.push({
         id: `emp-${sheet.workbookName}-${sheet.sheetName}-${idx}`,
-        selected: true,
+        selected: isConfirmed,
         workbookName: sheet.workbookName,
         sheetName: sheet.sheetName,
+        codigo: codigo || undefined,
+        cedula: cedula || undefined,
+        estado: estadoRaw || 'Activo',
+        periodo: periodoRaw || undefined,
         nombre,
         apellido: last || '-',
         cargo,
-        salario_base: Math.round(salarioTotal * 100) / 100,
+        salario_base: Math.round(salarioBruto * 100) / 100,
+        salario_mensual: salarioMensual > 0 ? Math.round(salarioMensual * 100) / 100 : undefined,
+        horas_extras: extras > 0 ? Math.round(extras * 100) / 100 : 0,
         deducciones: totalDeducciones,
         salario_neto: Math.round(salarioNeto * 100) / 100,
+        costo_empleador: costoEmpleador > 0 ? Math.round(costoEmpleador * 100) / 100 : undefined,
+        referencia: referencia || undefined,
         fecha_ingreso: ingreso,
         periodo_inicio: inicio,
         periodo_fin: fin,
         fecha_pago: fechaPago,
-        registrarPago: Boolean(periodoRaw || totalDeducciones > 0 || netoExcel > 0),
+        registrarPago: hasPaymentData,
         reflejarEnContabilidad: false,
-        reason: `Empleado y planilla detectados en ${sheet.sheetName}`
+        isMasterOnly: isMasterSheet,
+        reason: isMasterSheet
+          ? `Base maestra (${sheet.sheetName})${codigo ? ' · ' + codigo : ''}`
+          : `Planilla ${periodoRaw || `${inicio} a ${fin}`} (${sheet.sheetName})`
       });
     });
 
@@ -1138,6 +1276,17 @@ export class ExcelAiService {
 
   private resolvePayrollPeriod(periodoRaw: string, quincenaRaw: string): { inicio: string; fin: string } {
     const today = new Date().toISOString().split('T')[0];
+    const qMatch = (periodoRaw || '').match(/(\d{4})[-/](\d{1,2})[-/\s]?q([12])/i);
+    if (qMatch) {
+      const year = Number(qMatch[1]);
+      const month = Number(qMatch[2]);
+      const padM = String(month).padStart(2, '0');
+      const lastDay = new Date(year, month, 0).getDate();
+      if (qMatch[3] === '1') {
+        return { inicio: `${year}-${padM}-01`, fin: `${year}-${padM}-15` };
+      }
+      return { inicio: `${year}-${padM}-16`, fin: `${year}-${padM}-${String(lastDay).padStart(2, '0')}` };
+    }
     const match = (periodoRaw || '').match(/(\d{4})[-/](\d{1,2})/);
     if (!match) return { inicio: today, fin: today };
     const year = Number(match[1]);
@@ -1145,10 +1294,10 @@ export class ExcelAiService {
     const padM = String(month).padStart(2, '0');
     const lastDay = new Date(year, month, 0).getDate();
 
-    if (quincenaRaw === 'i' || quincenaRaw === '1') {
+    if (quincenaRaw === 'i' || quincenaRaw === '1' || quincenaRaw.includes('1ra') || quincenaRaw.includes('primera')) {
       return { inicio: `${year}-${padM}-01`, fin: `${year}-${padM}-15` };
     }
-    if (quincenaRaw === 'ii' || quincenaRaw === '2') {
+    if (quincenaRaw === 'ii' || quincenaRaw === '2' || quincenaRaw.includes('2da') || quincenaRaw.includes('segunda')) {
       return { inicio: `${year}-${padM}-16`, fin: `${year}-${padM}-${String(lastDay).padStart(2, '0')}` };
     }
     return { inicio: `${year}-${padM}-01`, fin: `${year}-${padM}-${String(lastDay).padStart(2, '0')}` };
@@ -1650,7 +1799,7 @@ export class ExcelAiService {
           c => this.normalizeText(c.nombre) === this.normalizeText(item.name)
         );
         seq += 1;
-        out.push({
+          out.push({
           id: `pt-mov-${sheet.workbookName}-${seq}`,
           selected: true,
           workbookName: sheet.workbookName,
@@ -1671,5 +1820,490 @@ export class ExcelAiService {
     }
 
     return out;
+  }
+
+  // ==================== DEDICATED PAYROLL WORKBOOK & AI EXTRACTOR ====================
+
+  async parsePayrollFile(fileOrBlob: File | Blob, explicitName?: string): Promise<PayrollParseResult> {
+    const fileName = explicitName || (fileOrBlob instanceof File ? fileOrBlob.name : 'planilla.xlsx');
+    const buffer = await fileOrBlob.arrayBuffer();
+    const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+
+    const sheetsDetected: string[] = [...wb.SheetNames];
+    const warnings: string[] = [];
+    const normNames = wb.SheetNames.map(n => ({ raw: n, norm: this.normalizeText(n) }));
+
+    const readRawMatrix = (sheetName: string): any[][] => {
+      const ws = wb.Sheets[sheetName];
+      if (!ws) return [];
+      const mat = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, defval: '', blankrows: false });
+      return this.trimTrailingEmptyRows(mat);
+    };
+
+    const parseTableSheet = (sheetName: string): ParsedExcelSheet | null => {
+      const mat = readRawMatrix(sheetName);
+      if (mat.length < 2) return null;
+      const headerIdx = this.detectHeaderRowIndex(mat);
+      if (headerIdx === -1) return null;
+      const rawHeaders = mat[headerIdx] || [];
+      const headers = rawHeaders.map((h, i) => this.cellToString(h) || `Columna_${i + 1}`);
+      const rows: Record<string, any>[] = [];
+      for (let r = headerIdx + 1; r < mat.length; r++) {
+        const rowArr = mat[r];
+        if (!rowArr || this.isRowEmpty(rowArr)) continue;
+        const obj: Record<string, any> = {};
+        let hasData = false;
+        for (let c = 0; c < headers.length; c++) {
+          const val = this.normalizeCellValue(rowArr[c]);
+          obj[headers[c]] = val;
+          if (val !== '' && val !== null && val !== undefined) hasData = true;
+        }
+        if (hasData) rows.push(obj);
+      }
+      return {
+        workbookName: fileName,
+        sheetName,
+        headerRowIndex: headerIdx + 1,
+        headers,
+        rows,
+        totalRawRows: rows.length
+      };
+    };
+
+    // 1. Extract executive KPIs from PANEL and DASHBOARD if present
+    let activePeriod = '';
+    let activePeriodLabel = '';
+    const kpis: PayrollWorkbookKpis = {
+      activeEmployees: 0,
+      totalMasterEmployees: 0,
+      quincenaBruto: 0,
+      quincenaDeducciones: 0,
+      quincenaNeto: 0,
+      quincenaCssSipe: 0,
+      quincenaAportesPatronales: 0,
+      quincenaReservas: 0,
+      quincenaServiciosProf: 0,
+      quincenaCostoTotal: 0,
+      totalPlanillaBruto: 0,
+      totalPlanillaDeducciones: 0,
+      totalPlanillaNeto: 0,
+      totalPlanillaCostoEmpleador: 0,
+      annualCost: 0
+    };
+
+    const panelEntry = normNames.find(s => s.norm === 'panel' || s.norm.includes('panel principal'));
+    if (panelEntry) {
+      const mat = readRawMatrix(panelEntry.raw);
+      for (let r = 0; r < mat.length; r++) {
+        const row = mat[r] || [];
+        const strs = row.map(c => this.cellToString(c));
+        for (let c = 0; c < strs.length; c++) {
+          const n = this.normalizeText(strs[c]);
+          if (n.includes('periodo seleccionado')) {
+            const nextNonEmpty = strs.slice(c + 1).filter(Boolean);
+            if (nextNonEmpty[0]) activePeriod = nextNonEmpty[0];
+            if (nextNonEmpty[1]) activePeriodLabel = nextNonEmpty[1];
+          }
+          if (n === 'total salarios brutos' && !kpis.quincenaBruto) {
+            const nums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (nums[0]) kpis.quincenaBruto = Math.round(nums[0] * 100) / 100;
+          }
+          if (n === 'total deducciones' && !kpis.quincenaDeducciones) {
+            const nums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (nums[0]) kpis.quincenaDeducciones = Math.round(nums[0] * 100) / 100;
+          }
+          if (n === 'salarios netos por pagar' && !kpis.quincenaNeto) {
+            const nums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (nums[0]) kpis.quincenaNeto = Math.round(nums[0] * 100) / 100;
+          }
+          if (n.startsWith('aportes patronales') && !kpis.quincenaAportesPatronales) {
+            const nums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (nums[0]) kpis.quincenaAportesPatronales = Math.round(nums[0] * 100) / 100;
+          }
+          if (n.startsWith('provision decimo tercer') || n.startsWith('provision xiii')) {
+            const nums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (nums[0]) kpis.quincenaReservas = Math.round((kpis.quincenaReservas + nums[0]) * 100) / 100;
+          }
+          if (n.startsWith('provision de vacaciones') || n === 'provision vacaciones') {
+            const nums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (nums[0]) kpis.quincenaReservas = Math.round((kpis.quincenaReservas + nums[0]) * 100) / 100;
+          }
+          if (n.startsWith('servicios profesionales (sin deducciones)') && !kpis.quincenaServiciosProf) {
+            const nums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (nums[0]) kpis.quincenaServiciosProf = Math.round(nums[0] * 100) / 100;
+          }
+          if (n === 'costo total de personal') {
+            const nums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (nums[0] && !kpis.quincenaCostoTotal) kpis.quincenaCostoTotal = Math.round(nums[0] * 100) / 100;
+            if (nums.length >= 3 && !kpis.annualCost) kpis.annualCost = Math.round(nums[2] * 100) / 100;
+          }
+        }
+      }
+    }
+
+    const dashEntry = normNames.find(s => s.norm.includes('dashboard') || s.norm.includes('junta'));
+    if (dashEntry) {
+      const mat = readRawMatrix(dashEntry.raw);
+      for (let r = 0; r < mat.length; r++) {
+        const row = mat[r] || [];
+        const strs = row.map(c => this.cellToString(c));
+        for (let c = 0; c < strs.length; c++) {
+          const n = this.normalizeText(strs[c]);
+          if (n.startsWith('quincena:') && !activePeriodLabel) {
+            activePeriodLabel = strs[c].replace(/^quincena:\s*/i, '').trim();
+          }
+          if (n.includes('pago a la caja de seguro social') || n.includes('caja de seguro social (sipe)')) {
+            // Check right cells first, then next row same column
+            const rightNums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            const belowVal = r + 1 < mat.length ? this.parseAmount(mat[r + 1]?.[c]) : 0;
+            const picked = rightNums[0] || belowVal;
+            if (picked > 0 && !kpis.quincenaCssSipe) kpis.quincenaCssSipe = Math.round(picked * 100) / 100;
+          }
+          if (n.includes('costo total de la quincena') && !kpis.quincenaCostoTotal) {
+            const rightNums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (rightNums[0]) kpis.quincenaCostoTotal = Math.round(rightNums[0] * 100) / 100;
+          }
+          if (n.includes('reservas para xiii mes') && !kpis.quincenaReservas) {
+            const rightNums = row.slice(c + 1).map(v => this.parseAmount(v)).filter(v => v > 0);
+            if (rightNums[0]) kpis.quincenaReservas = Math.round(rightNums[0] * 100) / 100;
+          }
+        }
+      }
+    }
+
+    // 2. Read HE_RESUMEN for professional services per (period|code)
+    const servProfMap = new Map<string, number>();
+    const heEntry = normNames.find(s => s.norm.includes('he_resumen'));
+    if (heEntry) {
+      const mat = readRawMatrix(heEntry.raw);
+      for (const row of mat) {
+        const periodo = this.cellToString(row[0]);
+        const codigo = this.cellToString(row[1]);
+        const sp = this.parseAmount(row[6]);
+        if (/^\d{4}-\d{2}-Q[12]$/i.test(periodo) && codigo && sp > 0) {
+          servProfMap.set(`${periodo.toUpperCase()}|${codigo.toUpperCase()}`, Math.round(sp * 100) / 100);
+        }
+      }
+    }
+
+    // 3. Extract COLABORADORES master roster
+    const masterEmployees: PayrollMasterEmployee[] = [];
+    const masterByKey = new Map<string, PayrollMasterEmployee>();
+    const colabEntry = normNames.find(s => s.norm.includes('colaborador') || s.norm === 'empleados');
+    if (colabEntry) {
+      const sheet = parseTableSheet(colabEntry.raw);
+      if (sheet) {
+        sheet.rows.forEach((row, idx) => {
+          if (this.isExampleOrTotalRow(row)) return;
+          const fullName = this.pickField(row, ['nombre completo', 'colaborador', 'empleado', 'nombre']);
+          if (!fullName || fullName.startsWith('(') || fullName.startsWith('—')) return;
+          const apellidoCol = this.pickField(row, ['apellido', 'apellidos']);
+          let nombre = fullName;
+          let apellido = apellidoCol;
+          if (!apellido && fullName.includes(' ')) {
+            const parts = fullName.trim().split(/\s+/);
+            nombre = parts[0];
+            apellido = parts.slice(1).join(' ');
+          }
+          const codigo = this.pickField(row, ['codigo', 'cod']) || `EMP-${idx + 1}`;
+          const cedula = this.pickField(row, ['cedula', 'identificacion']);
+          const cargo = this.pickField(row, ['cargo', 'puesto', 'posicion']) || '';
+          const departamento = this.pickField(row, ['departamento', 'area']) || '';
+          const salarioMensual = Math.round(this.parseAmount(this.pickField(row, ['salario mensual', 'salario base', 'salario', 'sueldo'])) * 100) / 100;
+          const tasaHora = Math.round(this.parseAmount(this.pickField(row, ['tasa por hora', 'tasa/hora', 'tasa'])) * 100) / 100;
+          const estadoRaw = this.pickField(row, ['estado']) || 'Activo';
+          const estadoNorm = this.normalizeText(estadoRaw);
+          const estado: 'Activo' | 'Inactivo' | 'Por confirmar' = estadoNorm.includes('confirmar')
+            ? 'Por confirmar'
+            : estadoNorm.includes('inactiv')
+            ? 'Inactivo'
+            : 'Activo';
+          const formaPago = this.pickField(row, ['forma de pago', 'pago']) || 'ACH';
+          const ingresoRaw = this.pickField(row, ['fecha de ingreso', 'fecha ingreso', 'ingreso']);
+          const fechaIngreso = ingresoRaw ? this.formatDate(ingresoRaw) : new Date().toISOString().split('T')[0];
+          const observaciones = this.pickField(row, ['observaciones', 'notas']);
+
+          const empObj: PayrollMasterEmployee = {
+            id: `master-${codigo}-${idx}`,
+            selected: estado === 'Activo' && salarioMensual > 0,
+            codigo,
+            nombre,
+            apellido: apellido || '-',
+            cedula,
+            cargo: cargo || (departamento || (cedula ? `Céd. ${cedula}` : 'Colaborador')),
+            departamento,
+            salario_mensual: salarioMensual,
+            tasa_hora: tasaHora,
+            estado,
+            forma_pago: formaPago,
+            fecha_ingreso: fechaIngreso,
+            observaciones
+          };
+          masterEmployees.push(empObj);
+          masterByKey.set(codigo.toUpperCase(), empObj);
+          masterByKey.set(this.normalizeText(`${nombre} ${apellido}`), empObj);
+        });
+      }
+    }
+
+    // 4. Extract PLANILLA / NOMINA payment rows
+    const payments: ExcelEmployeeProposal[] = [];
+    const planillaSheets = normNames.filter(
+      s =>
+        (s.norm.includes('planilla') || s.norm.includes('nomina')) &&
+        !s.norm.includes('resumen') &&
+        !s.norm.includes('control') &&
+        !s.norm.includes('guia')
+    );
+
+    // Fallback: if no explicit PLANILLA sheet, check any sheet whose headers match payroll columns
+    const candidateSheets =
+      planillaSheets.length > 0
+        ? planillaSheets
+        : normNames.filter(s => {
+            if (
+              s.norm.includes('dashboard') ||
+              s.norm === 'panel' ||
+              s.norm.includes('control') ||
+              s.norm.includes('guia') ||
+              s.norm.includes('configuracion') ||
+              s.norm.includes('comprobante') ||
+              s.norm.includes('horas_extras') ||
+              s.norm.includes('decimo') ||
+              s.norm.includes('vacacion') ||
+              s.norm.includes('historico') ||
+              s.norm.includes('deducciones') ||
+              s.norm.includes('resumen') ||
+              s.norm.includes('colaborador')
+            ) {
+              return false;
+            }
+            const parsed = parseTableSheet(s.raw);
+            if (!parsed) return false;
+            const hdrs = parsed.headers.map(h => this.normalizeText(h));
+            const hasEmp = hdrs.some(h => h.includes('empleado') || h.includes('colaborador') || h.includes('nombre'));
+            const hasSal = hdrs.some(h => h.includes('salario') || h.includes('sueldo') || h.includes('bruto'));
+            return hasEmp && hasSal;
+          });
+
+    for (const sEntry of candidateSheets) {
+      const sheet = parseTableSheet(sEntry.raw);
+      if (!sheet) continue;
+      const extracted = this.extractEmployees(sheet);
+      for (const row of extracted) {
+        const master =
+          (row.codigo ? masterByKey.get(row.codigo.toUpperCase()) : undefined) ||
+          masterByKey.get(this.normalizeText(`${row.nombre} ${row.apellido}`));
+
+        if (master) {
+          if (!row.salario_mensual && master.salario_mensual > 0) row.salario_mensual = master.salario_mensual;
+          if ((!row.cargo || row.cargo === 'Colaborador') && master.cargo) row.cargo = master.cargo;
+          if (!row.cedula && master.cedula) row.cedula = master.cedula;
+        } else {
+          // Ensure every employee present in PLANILLA is also in masterEmployees
+          const code = row.codigo || `EMP-${masterEmployees.length + 1}`;
+          const newMaster: PayrollMasterEmployee = {
+            id: `master-${code}-${masterEmployees.length}`,
+            selected: true,
+            codigo: code,
+            nombre: row.nombre,
+            apellido: row.apellido,
+            cedula: row.cedula || '',
+            cargo: row.cargo || 'Colaborador',
+            departamento: '',
+            salario_mensual: row.salario_mensual || row.salario_base,
+            tasa_hora: 0,
+            estado: 'Activo',
+            forma_pago: 'ACH',
+            fecha_ingreso: row.fecha_ingreso,
+            observaciones: ''
+          };
+          masterEmployees.push(newMaster);
+          masterByKey.set(code.toUpperCase(), newMaster);
+          masterByKey.set(this.normalizeText(`${row.nombre} ${row.apellido}`), newMaster);
+        }
+
+        if (row.periodo && row.codigo) {
+          const sp = servProfMap.get(`${row.periodo.toUpperCase()}|${row.codigo.toUpperCase()}`);
+          if (sp) row.servicios_profesionales = sp;
+        }
+
+        row.registrarPago = true;
+        payments.push(row);
+      }
+    }
+
+    // 5. Reconcile KPIs from extracted rows if PANEL/DASHBOARD wasn't present
+    const periods = Array.from(new Set(payments.map(p => p.periodo || `${p.periodo_inicio}..${p.periodo_fin}`).filter(Boolean)));
+    if (!activePeriod && periods.length > 0) activePeriod = periods[0];
+
+    kpis.totalMasterEmployees = masterEmployees.length;
+    kpis.activeEmployees = masterEmployees.filter(e => e.estado === 'Activo').length || masterEmployees.length;
+
+    kpis.totalPlanillaBruto = Math.round(payments.reduce((s, p) => s + p.salario_base, 0) * 100) / 100;
+    kpis.totalPlanillaDeducciones = Math.round(payments.reduce((s, p) => s + p.deducciones, 0) * 100) / 100;
+    kpis.totalPlanillaNeto = Math.round(payments.reduce((s, p) => s + p.salario_neto, 0) * 100) / 100;
+    kpis.totalPlanillaCostoEmpleador =
+      Math.round(payments.reduce((s, p) => s + (p.costo_empleador || p.salario_base), 0) * 100) / 100;
+
+    const activePayments = activePeriod
+      ? payments.filter(p => (p.periodo || `${p.periodo_inicio}..${p.periodo_fin}`) === activePeriod)
+      : payments;
+
+    if (!kpis.quincenaBruto) {
+      kpis.quincenaBruto = Math.round(activePayments.reduce((s, p) => s + p.salario_base, 0) * 100) / 100 || kpis.totalPlanillaBruto;
+    }
+    if (!kpis.quincenaDeducciones) {
+      kpis.quincenaDeducciones = Math.round(activePayments.reduce((s, p) => s + p.deducciones, 0) * 100) / 100 || kpis.totalPlanillaDeducciones;
+    }
+    if (!kpis.quincenaNeto) {
+      kpis.quincenaNeto = Math.round(activePayments.reduce((s, p) => s + p.salario_neto, 0) * 100) / 100 || kpis.totalPlanillaNeto;
+    }
+    if (!kpis.quincenaServiciosProf) {
+      kpis.quincenaServiciosProf = Math.round(activePayments.reduce((s, p) => s + (p.servicios_profesionales || 0), 0) * 100) / 100;
+    }
+    if (!kpis.quincenaCostoTotal) {
+      const empCost = Math.round(activePayments.reduce((s, p) => s + (p.costo_empleador || p.salario_base), 0) * 100) / 100;
+      kpis.quincenaCostoTotal = Math.round((empCost + kpis.quincenaServiciosProf) * 100) / 100 || kpis.quincenaBruto;
+    }
+
+    const isPayroll =
+      payments.length > 0 ||
+      masterEmployees.length > 0 ||
+      kpis.quincenaBruto > 0 ||
+      normNames.some(s => s.norm.includes('planilla') || s.norm.includes('nomina'));
+
+    const recommendedAmount =
+      kpis.quincenaCostoTotal > 0
+        ? kpis.quincenaCostoTotal
+        : kpis.totalPlanillaCostoEmpleador > 0
+        ? kpis.totalPlanillaCostoEmpleador
+        : kpis.quincenaBruto > 0
+        ? kpis.quincenaBruto
+        : kpis.totalPlanillaBruto;
+
+    const periodDesc = activePeriodLabel || activePeriod || 'Período detectado';
+    const aiShortDescription = `Planilla ${periodDesc} (${kpis.activeEmployees} colaboradores · Bruto $${kpis.quincenaBruto.toFixed(2)} · Neto $${kpis.quincenaNeto.toFixed(2)} · Costo total $${recommendedAmount.toFixed(2)})`;
+
+    const empLines = activePayments
+      .slice(0, 15)
+      .map(
+        p =>
+          `- ${p.nombre} ${p.apellido} (${p.periodo || `${p.periodo_inicio} a ${p.periodo_fin}`}): Bruto $${p.salario_base.toFixed(2)}, Deducciones $${p.deducciones.toFixed(2)}, Neto $${p.salario_neto.toFixed(2)}${p.servicios_profesionales ? `, Serv. Prof. $${p.servicios_profesionales.toFixed(2)}` : ''}${p.costo_empleador ? `, Costo empleador $${p.costo_empleador.toFixed(2)}` : ''}`
+      )
+      .join('\n');
+
+    const aiSummaryText = [
+      `TIPO DE DOCUMENTO: LIBRO DE PLANILLA / NÓMINA`,
+      `ARCHIVO: ${fileName}`,
+      `HOJAS: ${sheetsDetected.join(', ')}`,
+      `PERÍODO ACTIVO: ${periodDesc}${periods.length > 1 ? ` (Total períodos en PLANILLA: ${periods.join(', ')})` : ''}`,
+      `COLABORADORES ACTIVOS: ${kpis.activeEmployees} (Total en base maestra: ${kpis.totalMasterEmployees})`,
+      `RESUMEN QUINCENA ACTIVA:`,
+      `- Salario Bruto Total: $${kpis.quincenaBruto.toFixed(2)}`,
+      `- Deducciones del Colaborador (CSS/SE/ISR/Otros): $${kpis.quincenaDeducciones.toFixed(2)}`,
+      `- Salario Neto a Pagar: $${kpis.quincenaNeto.toFixed(2)}`,
+      kpis.quincenaCssSipe > 0 ? `- Pago CSS / SIPE: $${kpis.quincenaCssSipe.toFixed(2)}` : '',
+      kpis.quincenaAportesPatronales > 0 ? `- Aportes Patronales: $${kpis.quincenaAportesPatronales.toFixed(2)}` : '',
+      kpis.quincenaReservas > 0 ? `- Reservas (XIII Mes y Vacaciones): $${kpis.quincenaReservas.toFixed(2)}` : '',
+      kpis.quincenaServiciosProf > 0 ? `- Servicios Profesionales: $${kpis.quincenaServiciosProf.toFixed(2)}` : '',
+      `- COSTO TOTAL DE LA QUINCENA PARA LA EMPRESA: $${kpis.quincenaCostoTotal.toFixed(2)}`,
+      payments.length > activePayments.length
+        ? `TOTAL TODAS LAS QUINCENAS EN HOJA PLANILLA (${payments.length} registros): Bruto $${kpis.totalPlanillaBruto.toFixed(2)}, Deducciones $${kpis.totalPlanillaDeducciones.toFixed(2)}, Neto $${kpis.totalPlanillaNeto.toFixed(2)}, Costo Empleador $${kpis.totalPlanillaCostoEmpleador.toFixed(2)}`
+        : '',
+      kpis.annualCost > 0 ? `COSTO ACUMULADO DEL AÑO: $${kpis.annualCost.toFixed(2)}` : '',
+      empLines ? `DETALLE COLABORADORES:\n${empLines}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    if (masterEmployees.some(e => e.estado === 'Por confirmar')) {
+      warnings.push(
+        `Hay ${masterEmployees.filter(e => e.estado === 'Por confirmar').length} colaborador(es) en estado "Por confirmar" (desmarcados por defecto; puedes marcarlos si deseas importarlos).`
+      );
+    }
+
+    return {
+      isPayroll,
+      fileName,
+      activePeriod,
+      activePeriodLabel,
+      periods,
+      masterEmployees,
+      payments,
+      kpis,
+      sheetsDetected,
+      recommendedAmount: Math.round(recommendedAmount * 100) / 100,
+      aiSummaryText,
+      aiShortDescription,
+      warnings
+    };
+  }
+
+  async extractSpreadsheetTextForAi(
+    blob: Blob,
+    fileName: string
+  ): Promise<{
+    documentKind: 'payroll' | 'spreadsheet';
+    extractedText: string;
+    detectedAmount: number;
+    detectedSummary: string;
+    payrollData?: PayrollParseResult;
+  }> {
+    try {
+      const payroll = await this.parsePayrollFile(blob, fileName);
+      if (payroll.isPayroll && (payroll.payments.length > 0 || payroll.masterEmployees.length > 0 || payroll.recommendedAmount > 0)) {
+        return {
+          documentKind: 'payroll',
+          extractedText: payroll.aiSummaryText,
+          detectedAmount: payroll.recommendedAmount,
+          detectedSummary: payroll.aiShortDescription,
+          payrollData: payroll
+        };
+      }
+    } catch {
+      // Fall through to generic spreadsheet extraction
+    }
+
+    const buffer = await blob.arrayBuffer();
+    const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+    const lines: string[] = [`Archivo Excel/CSV: ${fileName}`, `Hojas: ${wb.SheetNames.join(', ')}`];
+    let bestAmount = 0;
+
+    for (const sheetName of wb.SheetNames.slice(0, 6)) {
+      const ws = wb.Sheets[sheetName];
+      if (!ws) continue;
+      const mat = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, defval: '', blankrows: false });
+      lines.push(`\n--- Hoja: ${sheetName} (${mat.length} filas) ---`);
+      const pickedRows: any[][] = [];
+      for (let i = 0; i < mat.length; i++) {
+        const row = mat[i] || [];
+        const nonEmpty = row.map(c => this.cellToString(c)).filter(Boolean);
+        if (nonEmpty.length === 0) continue;
+        const rowText = nonEmpty.join(' | ');
+        const isTotal = /\b(total|net income|utilidad|ganancia|subtotal|saldo|gran total)\b/i.test(rowText);
+        if (i < 12 || isTotal) {
+          pickedRows.push(nonEmpty.slice(0, 10));
+          if (isTotal) {
+            const nums = row.map(c => Math.abs(this.parseAmount(c))).filter(v => v > 0);
+            if (nums.length > 0) {
+              const candidate = nums[nums.length - 1];
+              if (candidate > bestAmount) bestAmount = Math.round(candidate * 100) / 100;
+            }
+          }
+        }
+        if (pickedRows.length >= 28) break;
+      }
+      for (const r of pickedRows) {
+        lines.push(r.join(' | '));
+      }
+    }
+
+    return {
+      documentKind: 'spreadsheet',
+      extractedText: lines.join('\n').slice(0, 9000),
+      detectedAmount: bestAmount,
+      detectedSummary: `Análisis de hoja de cálculo (${fileName})`
+    };
   }
 }

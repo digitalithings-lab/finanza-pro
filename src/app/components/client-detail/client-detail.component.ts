@@ -43,7 +43,9 @@ import {
   ExcelModuleType,
   ExcelMovementProposal,
   ExcelPayableProposal,
-  ParsedExcelWorkbook
+  ParsedExcelWorkbook,
+  PayrollMasterEmployee,
+  PayrollParseResult
 } from '../../services/excel-ai.service';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
@@ -266,6 +268,15 @@ newCategory: any;
   employees: Employee[] = [];
   payrollPayments: PayrollPayment[] = [];
   payrollSubView: 'empleados' | 'pagos' = 'empleados';
+  payrollImportResult: PayrollParseResult | null = null;
+  payrollImportFile: File | null = null;
+  payrollImportPeriodFilter = 'ALL';
+  payrollImportReflectAccounting = false;
+  payrollImportArchiveDoc = true;
+  payrollImportParsing = false;
+  payrollImportSaving = false;
+  payrollImportProgress = '';
+  payrollImportView: 'pagos' | 'empleados' = 'pagos';
   newEmployee = {
     nombre: '',
     apellido: '',
@@ -2048,6 +2059,308 @@ public datas:any
     return this.payrollPayments.reduce((acc, p) => acc + p.salario_neto, 0);
   }
 
+  // ============ Importador Excel de Nómina / Planilla ============
+
+  async onPayrollExcelSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    this.payrollImportParsing = true;
+    this.payrollImportFile = file;
+    this.payrollImportArchiveDoc = true;
+    try {
+      const parsed = await this.excelAiService.parsePayrollFile(file, file.name);
+      if (!parsed.isPayroll && parsed.masterEmployees.length === 0 && parsed.payments.length === 0) {
+        this.showNotification(
+          'No se detectaron tablas de nómina o colaboradores en ese archivo Excel. Verifica que incluya hojas como PLANILLA, COLABORADORES o columnas de Empleado y Salario.',
+          'error'
+        );
+        this.payrollImportFile = null;
+        return;
+      }
+      this.payrollImportResult = parsed;
+      this.payrollImportPeriodFilter = 'ALL';
+      this.payrollImportView = parsed.payments.length > 0 ? 'pagos' : 'empleados';
+      this.showNotification(
+        `Planilla leída: ${parsed.kpis.activeEmployees} colaboradores activos · ${parsed.payments.length} pagos · Costo quincena $${parsed.kpis.quincenaCostoTotal.toFixed(2)}.`,
+        'success'
+      );
+    } catch (err: any) {
+      this.showNotification(err?.message || 'No se pudo leer el archivo Excel de nómina.', 'error');
+      this.payrollImportFile = null;
+    } finally {
+      this.payrollImportParsing = false;
+    }
+  }
+
+  openPayrollImportFromAiDoc(item: DocumentAnalysisItem) {
+    if (!item?.payrollData) return;
+    this.activeTab = 'payroll';
+    this.onPayrollTab();
+    this.payrollImportResult = item.payrollData;
+    this.payrollImportFile = null;
+    this.payrollImportArchiveDoc = false;
+    this.payrollImportPeriodFilter = 'ALL';
+    this.payrollImportView = item.payrollData.payments.length > 0 ? 'pagos' : 'empleados';
+  }
+
+  cancelPayrollImport() {
+    this.payrollImportResult = null;
+    this.payrollImportFile = null;
+    this.payrollImportProgress = '';
+  }
+
+  get filteredPayrollImportPayments(): ExcelEmployeeProposal[] {
+    if (!this.payrollImportResult) return [];
+    const list = this.payrollImportResult.payments;
+    if (this.payrollImportPeriodFilter === 'ALL') return list;
+    return list.filter(
+      p => (p.periodo || `${p.periodo_inicio}..${p.periodo_fin}`) === this.payrollImportPeriodFilter
+    );
+  }
+
+  get selectedPayrollImportEmployees(): PayrollMasterEmployee[] {
+    if (!this.payrollImportResult) return [];
+    return this.payrollImportResult.masterEmployees.filter(e => e.selected);
+  }
+
+  get selectedPayrollImportPayments(): ExcelEmployeeProposal[] {
+    return this.filteredPayrollImportPayments.filter(p => p.selected);
+  }
+
+  get selectedPayrollImportBruto(): number {
+    return this.selectedPayrollImportPayments.reduce((s, p) => s + p.salario_base, 0);
+  }
+
+  get selectedPayrollImportNeto(): number {
+    return this.selectedPayrollImportPayments.reduce((s, p) => s + p.salario_neto, 0);
+  }
+
+  toggleAllPayrollImportPayments(checked: boolean) {
+    for (const p of this.filteredPayrollImportPayments) {
+      p.selected = checked;
+    }
+  }
+
+  toggleAllPayrollImportEmployees(checked: boolean) {
+    if (!this.payrollImportResult) return;
+    for (const e of this.payrollImportResult.masterEmployees) {
+      e.selected = checked;
+    }
+  }
+
+  private normalizeEmpName(nombre: string, apellido: string): string {
+    return `${nombre || ''} ${apellido || ''}`
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  async applyPayrollExcelImport() {
+    if (!this.payrollImportResult || this.payrollImportSaving) return;
+
+    const selectedEmps = this.selectedPayrollImportEmployees;
+    const selectedPays = this.selectedPayrollImportPayments;
+    if (selectedEmps.length === 0 && selectedPays.length === 0) {
+      this.showNotification('Selecciona al menos un colaborador o un pago de planilla para importar.', 'error');
+      return;
+    }
+
+    this.payrollImportSaving = true;
+    this.payrollImportProgress = 'Sincronizando colaboradores existentes...';
+
+    let createdEmps = 0;
+    let createdPays = 0;
+    let skippedDuplicatePays = 0;
+    let errors = 0;
+
+    try {
+      // 1. Refresh existing employees & payroll payments from backend
+      const [empResp, payResp] = await Promise.all([
+        firstValueFrom(this.dataService.getEmpleados({ idcliente: this.ids, idcreador: this.tenantId })),
+        firstValueFrom(this.dataService.getPagosNomina({ idcliente: this.ids, idcreador: this.tenantId }))
+      ]);
+
+      let currentEmployees: Employee[] = empResp?.ok
+        ? (empResp.data || []).map((row: any) => ({
+            id: String(row.id),
+            idcliente: String(row.idcliente),
+            idcreador: String(row.idcreador),
+            nombre: row.nombre,
+            apellido: row.apellido,
+            cargo: row.cargo,
+            salario_base: Number(row.salario_base),
+            fecha_ingreso: row.fecha_ingreso,
+            estado: row.estado
+          }))
+        : [...this.employees];
+
+      const existingPayKeys = new Set<string>(
+        (payResp?.ok ? payResp.data || [] : this.payrollPayments).map((p: any) => {
+          const ini = String(p.periodo_inicio || '').slice(0, 10);
+          const fin = String(p.periodo_fin || '').slice(0, 10);
+          return `${String(p.idempleado)}|${ini}|${fin}`;
+        })
+      );
+
+      // 2. Gather unique employees to ensure exist (selected master + referenced by selected payments)
+      const empsToEnsureMap = new Map<string, { nombre: string; apellido: string; cargo: string; salario_base: number; fecha_ingreso: string }>();
+      for (const e of selectedEmps) {
+        const key = this.normalizeEmpName(e.nombre, e.apellido);
+        empsToEnsureMap.set(key, {
+          nombre: e.nombre,
+          apellido: e.apellido || '-',
+          cargo: e.cargo || 'Colaborador',
+          salario_base: e.salario_mensual > 0 ? e.salario_mensual : Math.round((e.tasa_hora * 196) * 100) / 100,
+          fecha_ingreso: e.fecha_ingreso || new Date().toISOString().split('T')[0]
+        });
+      }
+      for (const p of selectedPays) {
+        const key = this.normalizeEmpName(p.nombre, p.apellido);
+        if (!empsToEnsureMap.has(key)) {
+          empsToEnsureMap.set(key, {
+            nombre: p.nombre,
+            apellido: p.apellido || '-',
+            cargo: p.cargo || 'Colaborador',
+            salario_base: p.salario_mensual && p.salario_mensual > 0 ? p.salario_mensual : p.salario_base,
+            fecha_ingreso: p.fecha_ingreso || new Date().toISOString().split('T')[0]
+          });
+        }
+      }
+
+      const empsToCreate = Array.from(empsToEnsureMap.entries()).filter(
+        ([key]) => !currentEmployees.some(ce => this.normalizeEmpName(ce.nombre, ce.apellido) === key)
+      );
+
+      for (let i = 0; i < empsToCreate.length; i++) {
+        const [, e] = empsToCreate[i];
+        this.payrollImportProgress = `Creando colaborador ${i + 1}/${empsToCreate.length}: ${e.nombre} ${e.apellido}...`;
+        try {
+          const resp = await firstValueFrom(
+            this.dataService.crearEmpleado({
+              idcliente: this.ids,
+              idcreador: this.tenantId,
+              nombre: e.nombre,
+              apellido: e.apellido,
+              cargo: e.cargo,
+              salario_base: e.salario_base,
+              fecha_ingreso: e.fecha_ingreso
+            })
+          );
+          if (resp?.ok) createdEmps++;
+          else errors++;
+        } catch {
+          errors++;
+        }
+      }
+
+      // Reload employees once after creation so we have real DB ids
+      if (createdEmps > 0) {
+        const refreshed = await firstValueFrom(
+          this.dataService.getEmpleados({ idcliente: this.ids, idcreador: this.tenantId })
+        );
+        if (refreshed?.ok) {
+          currentEmployees = (refreshed.data || []).map((row: any) => ({
+            id: String(row.id),
+            idcliente: String(row.idcliente),
+            idcreador: String(row.idcreador),
+            nombre: row.nombre,
+            apellido: row.apellido,
+            cargo: row.cargo,
+            salario_base: Number(row.salario_base),
+            fecha_ingreso: row.fecha_ingreso,
+            estado: row.estado
+          }));
+        }
+      }
+
+      // 3. Register selected payroll payments (deduplicated by employee + period)
+      for (let i = 0; i < selectedPays.length; i++) {
+        const p = selectedPays[i];
+        this.payrollImportProgress = `Registrando pago ${i + 1}/${selectedPays.length}: ${p.nombre} ${p.apellido}...`;
+        const key = this.normalizeEmpName(p.nombre, p.apellido);
+        const emp = currentEmployees.find(ce => this.normalizeEmpName(ce.nombre, ce.apellido) === key);
+        if (!emp) {
+          errors++;
+          continue;
+        }
+        const payKey = `${emp.id}|${p.periodo_inicio.slice(0, 10)}|${p.periodo_fin.slice(0, 10)}`;
+        if (existingPayKeys.has(payKey)) {
+          skippedDuplicatePays++;
+          continue;
+        }
+        try {
+          const resp = await firstValueFrom(
+            this.dataService.registrarPagoNomina({
+              idempleado: emp.id,
+              idcliente: this.ids,
+              idcreador: this.tenantId,
+              periodo_inicio: p.periodo_inicio,
+              periodo_fin: p.periodo_fin,
+              salario_bruto: p.salario_base,
+              deducciones: p.deducciones,
+              fecha_pago: p.fecha_pago,
+              reflejarEnContabilidad: this.payrollImportReflectAccounting
+            })
+          );
+          if (resp?.ok) {
+            createdPays++;
+            existingPayKeys.add(payKey);
+          } else {
+            errors++;
+          }
+        } catch {
+          errors++;
+        }
+      }
+
+      // 4. Archive Excel in Documentos with status=3 (Procesado) if requested
+      if (this.payrollImportArchiveDoc && this.payrollImportFile) {
+        this.payrollImportProgress = 'Archivando planilla en Documentos...';
+        try {
+          const fd = new FormData();
+          fd.append('archivo', this.payrollImportFile, this.payrollImportFile.name);
+          fd.append('idcliente', String(this.ids));
+          fd.append('idencargado', String(this.tenantId || this.datos?.idcreador || this.datos?.idasignado || ''));
+          fd.append('status', '3');
+          await firstValueFrom(this.dataService.subirarchivo(fd));
+        } catch {
+          // non-blocking
+        }
+      }
+
+      this.getEmpleados();
+      this.getPagosNomina();
+      this.documentos();
+      if (this.payrollImportReflectAccounting) this.getmovimientos();
+      this.evaluarProcesoConIa(true);
+
+      const summaryParts: string[] = [];
+      if (createdEmps > 0) summaryParts.push(`${createdEmps} empleado(s) nuevos`);
+      if (createdPays > 0) summaryParts.push(`${createdPays} pago(s) de nómina registrados`);
+      if (skippedDuplicatePays > 0) summaryParts.push(`${skippedDuplicatePays} ya existían`);
+      if (errors > 0) summaryParts.push(`${errors} con error`);
+
+      this.showNotification(
+        summaryParts.length > 0
+          ? `Planilla importada: ${summaryParts.join(' · ')}.`
+          : 'Todos los colaboradores y pagos seleccionados ya estaban registrados.',
+        errors > 0 && createdEmps === 0 && createdPays === 0 ? 'error' : 'success'
+      );
+
+      this.payrollImportResult = null;
+      this.payrollImportFile = null;
+      this.payrollSubView = createdPays > 0 ? 'pagos' : 'empleados';
+    } finally {
+      this.payrollImportSaving = false;
+      this.payrollImportProgress = '';
+    }
+  }
+
   // ============ Impuestos ============
 
   onTaxesTab() {
@@ -3510,8 +3823,8 @@ public datas:any
       try {
         let existingEmp = (this.employees || []).find(
           (e) =>
-            `${e.nombre} ${e.apellido}`.trim().toLowerCase() ===
-            `${emp.nombre} ${emp.apellido}`.trim().toLowerCase()
+            this.normalizeEmpName(e.nombre, e.apellido) ===
+            this.normalizeEmpName(emp.nombre, emp.apellido)
         );
 
         if (!existingEmp) {
@@ -3522,7 +3835,7 @@ public datas:any
               nombre: emp.nombre,
               apellido: emp.apellido,
               cargo: emp.cargo,
-              salario_base: emp.salario_base,
+              salario_base: emp.salario_mensual && emp.salario_mensual > 0 ? emp.salario_mensual : emp.salario_base,
               fecha_ingreso: emp.fecha_ingreso
             })
           );
@@ -3545,8 +3858,8 @@ public datas:any
               }));
               existingEmp = this.employees.find(
                 (e) =>
-                  `${e.nombre} ${e.apellido}`.trim().toLowerCase() ===
-                  `${emp.nombre} ${emp.apellido}`.trim().toLowerCase()
+                  this.normalizeEmpName(e.nombre, e.apellido) ===
+                  this.normalizeEmpName(emp.nombre, emp.apellido)
               );
             }
           } else {

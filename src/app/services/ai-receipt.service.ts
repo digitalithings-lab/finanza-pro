@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, from, switchMap, map, catchError, of, firstValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environments';
+import { ExcelAiService, PayrollParseResult } from './excel-ai.service';
 
 export type AccountType = 'Ingreso' | 'Gasto' | 'Costo' | 'Activo' | 'Pasivo' | 'Patrimonio';
 
@@ -35,6 +36,9 @@ export interface DocumentAnalysisItem {
   doc: any;
   fileName: string;
   isImage: boolean;
+  isSpreadsheet?: boolean;
+  isPayrollWorkbook?: boolean;
+  payrollData?: PayrollParseResult;
   matchedCategoryId: string | null;
   suggestedCategoryName: string;
   accountType: AccountType;
@@ -54,7 +58,7 @@ export class AiReceiptService {
   private readonly endpoint = `${environment.url}ai/classify`;
   private readonly processEndpoint = `${environment.url}ai/evaluate-process`;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private excelAiService: ExcelAiService) {}
 
   evaluateProcess(idcliente: string | number, idcreador?: string | null): Observable<any> {
     return this.http.post<any>(this.processEndpoint, {
@@ -103,8 +107,28 @@ export class AiReceiptService {
   ): Promise<DocumentAnalysisItem> {
     const fileName = String(doc?.nombre || 'Documento');
     const isImage = this.isImageFile(blob, fileName);
+    const isSpreadsheet = this.isSpreadsheetFile(blob, fileName);
     const usableCategories = (existingCategories || []).filter((c) => c && c.tipo !== 'Grupo');
     const imageBase64 = isImage ? await this.compressImageToDataUrl(blob) : null;
+
+    let extractedText = '';
+    let detectedAmount = 0;
+    let detectedSummary = '';
+    let documentKind = '';
+    let payrollData: PayrollParseResult | undefined;
+
+    if (isSpreadsheet) {
+      try {
+        const sheetInfo = await this.excelAiService.extractSpreadsheetTextForAi(blob, fileName);
+        extractedText = sheetInfo.extractedText;
+        detectedAmount = sheetInfo.detectedAmount;
+        detectedSummary = sheetInfo.detectedSummary;
+        documentKind = sheetInfo.documentKind;
+        payrollData = sheetInfo.payrollData;
+      } catch (e) {
+        console.warn('No se pudo extraer texto del Excel:', e);
+      }
+    }
 
     const resp = await firstValueFrom(
       this.http
@@ -113,6 +137,10 @@ export class AiReceiptService {
           fileName,
           isImage,
           imageBase64,
+          extractedText,
+          detectedAmount,
+          detectedSummary,
+          documentKind,
           categories: usableCategories,
           clientName
         })
@@ -137,20 +165,30 @@ export class AiReceiptService {
     const accountType: AccountType = validTypes.includes(parsed.accountType)
       ? parsed.accountType
       : 'Gasto';
+    const finalAmount = Number(parsed.amount) > 0 ? Number(parsed.amount) : detectedAmount;
 
     return {
       doc,
       fileName,
       isImage,
+      isSpreadsheet,
+      isPayrollWorkbook: Boolean(payrollData?.isPayroll),
+      payrollData,
       matchedCategoryId: parsed.matchedCategoryId ? String(parsed.matchedCategoryId) : null,
-      suggestedCategoryName: String(parsed.suggestedCategoryName || 'Gastos Generales').trim(),
+      suggestedCategoryName: String(
+        parsed.suggestedCategoryName || (payrollData?.isPayroll ? 'Salarios y Planilla' : 'Gastos Generales')
+      ).trim(),
       accountType,
-      description: String(parsed.description || fileName).trim(),
-      amount: Number(parsed.amount) || 0,
+      description: String(parsed.description || detectedSummary || fileName).trim(),
+      amount: Math.round((finalAmount || 0) * 100) / 100,
       vendor: parsed.vendor ? String(parsed.vendor) : null,
       confidence:
-        parsed.confidence === 'alta' || parsed.confidence === 'media' ? parsed.confidence : 'baja',
-      reasoning: String(parsed.reasoning || ''),
+        parsed.confidence === 'alta' || parsed.confidence === 'media'
+          ? parsed.confidence
+          : finalAmount > 0
+          ? 'alta'
+          : 'baja',
+      reasoning: String(parsed.reasoning || detectedSummary || ''),
       status: 'pending'
     };
   }
@@ -160,6 +198,12 @@ export class AiReceiptService {
       return true;
     }
     return /\.(png|jpe?g|webp|gif|bmp)$/i.test(fileName);
+  }
+
+  private isSpreadsheetFile(blob: Blob, fileName: string): boolean {
+    if (/\.(xlsx|xls|csv)$/i.test(fileName)) return true;
+    const t = String(blob?.type || '').toLowerCase();
+    return t.includes('spreadsheet') || t.includes('excel') || t === 'text/csv';
   }
 
   private compressImageToDataUrl(file: Blob, maxDimension = 1024, quality = 0.72): Promise<string> {
