@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { LucideAngularModule, Search, Plus, Trash2, X, UserCog, CheckCircle, Eye, EyeOff, Pencil } from 'lucide-angular';
 import { DataService } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 
 interface Usuario {
   id: string;
@@ -74,7 +75,8 @@ export class UsuariosComponent implements OnInit {
   constructor(
     private dataService: DataService,
     private authService: AuthService,
-    private router: Router
+    private router: Router,
+    private confirmDialog: ConfirmDialogService
   ) {}
 
   ngOnInit() {
@@ -196,12 +198,19 @@ export class UsuariosComponent implements OnInit {
     });
   }
 
-  deleteUsuario(u: Usuario) {
+  async deleteUsuario(u: Usuario) {
     if (u.es_master) {
       this.showNotification('No se puede eliminar al administrador maestro.', 'error');
       return;
     }
-    if (!confirm(`¿Eliminar al administrador ${u.nombre} ${u.apellido}?`)) return;
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar administrador',
+      message: `¿Eliminar al administrador ${u.nombre} ${u.apellido}?`,
+      detail: 'El usuario perderá acceso inmediato al panel administrativo.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarUsuario({ id: u.id }).subscribe({
       next: (resp) => {
         if (resp?.success || resp?.ok) {

@@ -15,6 +15,7 @@ import {
 } from 'lucide-angular';
 import { DataService } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 
 @Component({
   selector: 'app-agenda-fiscal',
@@ -258,7 +259,11 @@ export class AgendaFiscalComponent implements OnInit {
   readonly Trash2 = Trash2;
   readonly Pencil = Pencil;
 
-  constructor(private dataService: DataService, private authService: AuthService) {}
+  constructor(
+    private dataService: DataService,
+    private authService: AuthService,
+    private confirmDialog: ConfirmDialogService
+  ) {}
 
   ngOnInit() {
     this.cargar();
@@ -370,8 +375,15 @@ export class AgendaFiscalComponent implements OnInit {
     });
   }
 
-  eliminarTarea(t: any) {
-    if (!confirm(`¿Eliminar la tarea "${t.titulo}"?`)) return;
+  async eliminarTarea(t: any) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar tarea fiscal',
+      message: `¿Eliminar la tarea "${t.titulo}"?`,
+      detail: 'Se quitará de la agenda fiscal de forma permanente.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarTarea({ id: t.id }).subscribe(() => {
       this.tareas = this.tareas.filter(x => String(x.id) !== String(t.id));
       this.notify('Tarea eliminada');

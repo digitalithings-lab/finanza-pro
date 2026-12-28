@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { LucideAngularModule, Search, Filter, Plus, ChevronRight, Trash2, X, UserPlus, CheckCircle, Pencil } from 'lucide-angular';
 import { DataService } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 
 @Component({
   selector: 'app-clients',
@@ -68,7 +69,11 @@ export class ClientsComponent implements OnInit {
     return (this.tabla || []).filter((c: any) => c.tipo === 'juridica').length;
   }
 
-  constructor(private dataService: DataService, private authService: AuthService) {}
+  constructor(
+    private dataService: DataService,
+    private authService: AuthService,
+    private confirmDialog: ConfirmDialogService
+  ) {}
 
   ngOnInit() {
     this.getusers();
@@ -279,9 +284,16 @@ public data:any
     });
   }
 
-  deleteUser(event: Event, id: string) {
+  async deleteUser(event: Event, id: string) {
     event.stopPropagation();
-    if (!confirm('¿Estás seguro de eliminar este cliente?')) return;
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar cliente',
+      message: '¿Estás seguro de eliminar este cliente?',
+      detail: 'Se quitará de tu cartera activa. Esta acción no se puede deshacer.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
 
     this.dataService.eliminarCliente({ id, idcreador: this.authService.getTenantId() }).subscribe({
       next: (resp) => {

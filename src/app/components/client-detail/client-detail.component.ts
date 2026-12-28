@@ -56,6 +56,7 @@ import {
 } from '../../services/excel-ai.service';
 import { firstValueFrom } from 'rxjs';
 import * as XLSX from 'xlsx';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 
 @Component({
   selector: 'app-client-detail',
@@ -337,7 +338,8 @@ newCategory: any;
     private dataService: DataService,
     private authService: AuthService,
     private aiReceiptService: AiReceiptService,
-    private excelAiService: ExcelAiService
+    private excelAiService: ExcelAiService,
+    private confirmDialog: ConfirmDialogService
   ) {}
 
   get tenantId(): string | null {
@@ -620,8 +622,15 @@ public data:any
     setTimeout(() => this.notification = null, 3500);
   }
 
-  deleteCategory(id: string) {
-    if (!confirm('¿Estás seguro de eliminar esta categoría?')) return;
+  async deleteCategory(id: string) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar categoría',
+      message: '¿Estás seguro de eliminar esta categoría del catálogo de cuentas?',
+      detail: 'Esta acción no se puede deshacer.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarCategoria({
       id,
       idcliente: this.ids,
@@ -723,8 +732,15 @@ public datas:any
 
  
 
-  deleteDocument(id: string) {
-    if (!confirm('¿Estás seguro de eliminar este documento?')) return;
+  async deleteDocument(id: string) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar documento',
+      message: '¿Estás seguro de eliminar este documento del expediente del cliente?',
+      detail: 'El archivo se quitará de forma permanente.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarDocumento({ id, idcliente: this.ids }).subscribe({
       next: (resp) => {
         if (resp?.ok) {
@@ -1980,8 +1996,15 @@ public datas:any
     });
   }
 
-  eliminarFactura(f: Invoice) {
-    if (!confirm(`¿Eliminar la factura de ${f.cliente_final}?`)) return;
+  async eliminarFactura(f: Invoice) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar factura',
+      message: `¿Eliminar la factura de ${f.cliente_final}?`,
+      detail: 'Esta acción eliminará el registro de cuentas por cobrar de forma permanente.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarFactura({ id: f.id }).subscribe({
       next: (resp) => {
         if (resp?.ok) {
@@ -2147,8 +2170,15 @@ public datas:any
     });
   }
 
-  eliminarEmpleado(e: Employee) {
-    if (!confirm(`¿Eliminar al empleado ${e.nombre} ${e.apellido} y sus pagos de nómina?`)) return;
+  async eliminarEmpleado(e: Employee) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar colaborador',
+      message: `¿Eliminar a ${e.nombre} ${e.apellido} de la nómina?`,
+      detail: 'También se eliminarán sus pagos de planilla asociados. Esta acción no se puede deshacer.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarEmpleado({ id: e.id }).subscribe({
       next: (resp) => {
         if (resp?.ok) {
@@ -2216,8 +2246,15 @@ public datas:any
     });
   }
 
-  eliminarPagoNomina(p: PayrollPayment) {
-    if (!confirm(`¿Eliminar este pago de nómina de ${p.nombre} ${p.apellido}?`)) return;
+  async eliminarPagoNomina(p: PayrollPayment) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar pago de nómina',
+      message: `¿Eliminar este pago de nómina de ${p.nombre} ${p.apellido}?`,
+      detail: 'Si el pago estaba contabilizado, también se actualizará el libro diario.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarPagoNomina({ id: p.id }).subscribe({
       next: (resp) => {
         if (resp?.ok) {
@@ -2292,8 +2329,15 @@ public datas:any
     });
   }
 
-  deleteEntry(id: string) {
-    if (!confirm('¿Estás seguro de eliminar este movimiento?')) return;
+  async deleteEntry(id: string) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar movimiento contable',
+      message: '¿Estás seguro de eliminar este movimiento del libro diario?',
+      detail: 'Se recalcularán los saldos y estados financieros del cliente.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarMovimiento({
       id,
       idcliente: this.ids,

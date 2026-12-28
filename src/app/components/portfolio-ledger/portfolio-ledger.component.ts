@@ -12,6 +12,7 @@ import {
 } from 'lucide-angular';
 import { DataService } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 
 @Component({
   selector: 'app-portfolio-ledger',
@@ -300,7 +301,11 @@ export class PortfolioLedgerComponent implements OnInit {
   readonly X = X;
   readonly CheckCircle = CheckCircle;
 
-  constructor(private dataService: DataService, private authService: AuthService) {}
+  constructor(
+    private dataService: DataService,
+    private authService: AuthService,
+    private confirmDialog: ConfirmDialogService
+  ) {}
 
   ngOnInit() {
     this.cargar();
@@ -374,8 +379,15 @@ export class PortfolioLedgerComponent implements OnInit {
   pagarFactura(f: any) {
     this.dataService.marcarFacturaPagada({ id: f.id }).subscribe(() => { this.cargar(); this.notify('Factura marcada como pagada'); });
   }
-  eliminarFactura(f: any) {
-    if (!confirm(`¿Eliminar factura de ${f.cliente_final}?`)) return;
+  async eliminarFactura(f: any) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar factura (CxC)',
+      message: `¿Eliminar la factura de ${f.cliente_final}?`,
+      detail: 'Esta acción eliminará el registro de cartera de forma permanente.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarFactura({ id: f.id }).subscribe(() => { this.cargar(); this.notify('Factura eliminada'); });
   }
   openEditFactura(f: any) {
@@ -403,8 +415,15 @@ export class PortfolioLedgerComponent implements OnInit {
   pagarCxp(p: any) {
     this.dataService.pagarCxp({ id: p.id }).subscribe(() => { this.cargar(); this.notify('Cuenta por pagar marcada como pagada'); });
   }
-  eliminarCxp(p: any) {
-    if (!confirm(`¿Eliminar CxP de ${p.proveedor}?`)) return;
+  async eliminarCxp(p: any) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar cuenta por pagar (CxP)',
+      message: `¿Eliminar la cuenta por pagar de ${p.proveedor}?`,
+      detail: 'Esta acción eliminará el registro de forma permanente.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarCxp({ id: p.id }).subscribe(() => { this.cargar(); this.notify('Cuenta por pagar eliminada'); });
   }
   openEditCxp(p: any) {

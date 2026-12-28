@@ -17,6 +17,7 @@ import {
 } from 'lucide-angular';
 import { DataService } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
+import { ConfirmDialogService } from '../../services/confirm-dialog.service';
 
 @Component({
   selector: 'app-documents-inbox',
@@ -214,7 +215,11 @@ export class DocumentsInboxComponent implements OnInit {
   readonly X = X;
   readonly CheckCircle = CheckCircle;
 
-  constructor(private dataService: DataService, private authService: AuthService) {}
+  constructor(
+    private dataService: DataService,
+    private authService: AuthService,
+    private confirmDialog: ConfirmDialogService
+  ) {}
 
   ngOnInit() {
     this.cargar();
@@ -311,8 +316,15 @@ export class DocumentsInboxComponent implements OnInit {
     });
   }
 
-  eliminar(doc: any) {
-    if (!confirm(`¿Eliminar "${doc.nombre}"?`)) return;
+  async eliminar(doc: any) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar documento',
+      message: `¿Eliminar "${doc.nombre}"?`,
+      detail: 'El documento se eliminará de forma permanente de la bandeja.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
     this.dataService.eliminarDocumento({ id: doc.id, idcliente: doc.idcliente }).subscribe({
       next: (resp) => {
         if (resp?.ok) {

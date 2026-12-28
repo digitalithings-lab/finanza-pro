@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LucideAngularModule, UserPlus, Users, Edit, Trash2, Loader2, X, Eye, EyeOff, CheckCircle, Search } from 'lucide-angular';
 import { AuthService } from 'src/app/services/auth.service';
+import { ConfirmDialogService } from 'src/app/services/confirm-dialog.service';
 
 interface Personal {
   id: number;
@@ -66,7 +67,11 @@ export class PersonalcomponentComponent implements OnInit {
 
   roles = ['Contador', 'Gerente', 'Cajero', 'Vendedor', 'Soporte'];
 
-  constructor(private fb: FormBuilder,private service: AuthService) {
+  constructor(
+    private fb: FormBuilder,
+    private service: AuthService,
+    private confirmDialog: ConfirmDialogService
+  ) {
     this.personalForm = this.fb.group({
       nombre: ['', Validators.required],
       apellido: ['', Validators.required],
@@ -122,11 +127,18 @@ export class PersonalcomponentComponent implements OnInit {
     }
   }
 
-  deletePersonal(id: number) {
+  async deletePersonal(id: number) {
     if (this.deletingId === id) {
       return;
     }
-    if (!confirm('¿Estás seguro de eliminar este miembro del personal?')) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar miembro del personal',
+      message: '¿Estás seguro de eliminar este miembro del personal?',
+      detail: 'El usuario perderá acceso a su cuenta contable de inmediato.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) {
       return;
     }
 
