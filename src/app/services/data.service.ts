@@ -570,6 +570,15 @@ export class DataService {
         return this.http.post(this.url + 'export/facturas/excel', data, { responseType: 'blob' });
       }
 
+      // Exportación Peachtree / Sage 50 Accounting
+      exportPeachtreeChartCSV(data: any) {
+        return this.http.post(this.url + 'export/peachtree/chart', data, { responseType: 'blob' });
+      }
+
+      exportPeachtreeJournalCSV(data: any) {
+        return this.http.post(this.url + 'export/peachtree/journal', data, { responseType: 'blob' });
+      }
+
       // Proceso Contable
       guardarProcesoContable(data: any) {
         return this.http.post<any>(this.url + 'proceso/estado', data);

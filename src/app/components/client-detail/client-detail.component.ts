@@ -26,8 +26,10 @@ import {
   RefreshCw,
   Search,
   Pencil,
-  Check
+  Check,
+  BookOpen
 } from 'lucide-angular';
+import { PeachtreeModalComponent } from '../peachtree-modal/peachtree-modal.component';
 import { DataService, Client, Document, Transaction, Category, Invoice, Employee, PayrollPayment, TaxConfig, ProcesoContable, EtapaProceso, Payable, FixedAsset, TaxDeclaration } from '../../services/data.service';
 import { AuthService } from '../../services/auth.service';
 import { AiReceiptService, ReceiptClassificationResult, DocumentAnalysisItem, AccountType } from '../../services/ai-receipt.service';
@@ -49,7 +51,7 @@ import * as XLSX from 'xlsx';
 @Component({
   selector: 'app-client-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, RouterLink],
+  imports: [CommonModule, FormsModule, LucideAngularModule, RouterLink, PeachtreeModalComponent],
   templateUrl: './client-detail.component.html',
   styleUrls: ['./client-detail.component.css']
 })
@@ -98,6 +100,32 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
   readonly Search = Search;
   readonly Pencil = Pencil;
   readonly Check = Check;
+  readonly BookOpen = BookOpen;
+
+  // Peachtree / Sage 50 integration modal
+  showPeachtreeModal = false;
+  peachtreeInitialTab: 'export' | 'import' = 'export';
+
+  openPeachtreeModal(tab: 'export' | 'import' = 'export') {
+    this.peachtreeInitialTab = tab;
+    this.showPeachtreeModal = true;
+  }
+
+  onPeachtreeImported(res: { categoriesCreated: number; movementsImported: number }) {
+    this.showNotification(
+      `Peachtree / Sage 50: ${res.categoriesCreated} cuenta(s) y ${res.movementsImported} asiento(s) importados.`,
+      'success'
+    );
+    this.getCategoriesByTipo();
+    this.getmovimientos();
+    if (this.activeTab === 'reports' || this.activeTab === 'overview') {
+      this.onReportsTab();
+    }
+  }
+
+  onPeachtreeNotify(ev: { message: string; type: 'success' | 'error' }) {
+    this.showNotification(ev.message, ev.type);
+  }
 
   // Table search filters
   txSearch = '';

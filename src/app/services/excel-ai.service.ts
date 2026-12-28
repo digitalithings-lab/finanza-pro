@@ -176,10 +176,11 @@ export interface ExcelAnalysisResult {
 }
 
 const HEADER_KEYWORDS = [
-  'fecha', 'date', 'mes', 'descripcion', 'concepto', 'detalle', 'glosa',
-  'monto', 'importe', 'total', 'valor', 'debito', 'credito', 'entrada', 'salida', 'neto',
-  'categoria', 'cuenta', 'codigo', 'tipo', 'grupo', 'naturaleza', 'estado financiero',
-  'tercero', 'contraparte', 'beneficiario', 'cliente', 'proveedor', 'referencia', 'banco',
+  'fecha', 'date', 'mes', 'descripcion', 'description', 'concepto', 'detalle', 'glosa',
+  'monto', 'amount', 'importe', 'total', 'valor', 'debito', 'debit', 'credito', 'credit', 'entrada', 'salida', 'neto',
+  'categoria', 'cuenta', 'account', 'g/l account', 'gl account', 'account id', 'account type', 'distributions',
+  'codigo', 'tipo', 'grupo', 'naturaleza', 'estado financiero',
+  'tercero', 'contraparte', 'beneficiario', 'cliente', 'proveedor', 'referencia', 'reference', 'banco',
   'factura', 'vencimiento', 'saldo', 'empleado', 'colaborador', 'salario', 'cargo',
   'impuesto', 'itbms', 'iva', 'retencion', 'clasificacion'
 ];
@@ -393,6 +394,18 @@ export class ExcelAiService {
 
       // Pass 1: Extract categories first so movements can match against them
       for (const sheet of wb.sheets) {
+        if (this.isPeachtreeChartSheet(sheet)) {
+          const extracted = this.extractPeachtreeCategories(sheet, existingCatByNorm, proposedCatSet);
+          categories.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'categorias',
+            rowCount: extracted.length,
+            note: `Peachtree / Sage 50 CHART: ${extracted.length} cuentas detectadas (${extracted.filter(c => !c.alreadyExists).length} nuevas)`
+          });
+          continue;
+        }
         const module = this.detectSheetModule(sheet);
         if (module === 'categorias') {
           const extracted = this.extractCategories(sheet, existingCatByNorm, proposedCatSet);
@@ -409,6 +422,19 @@ export class ExcelAiService {
 
       // Pass 2: Extract other modules
       for (const sheet of wb.sheets) {
+        if (this.isPeachtreeChartSheet(sheet)) continue;
+        if (this.isPeachtreeJournalSheet(sheet)) {
+          const extracted = this.extractPeachtreeJournalMovements(sheet, existingCategories, categories);
+          movements.push(...extracted);
+          sheetDetections.push({
+            workbookName: wb.fileName,
+            sheetName: sheet.sheetName,
+            module: 'movimientos',
+            rowCount: extracted.length,
+            note: `Peachtree / Sage 50 GENERAL: ${extracted.length} asientos (contrapartida de caja deduplicada)`
+          });
+          continue;
+        }
         const module = this.detectSheetModule(sheet);
         if (module === 'categorias') continue;
 
@@ -1271,5 +1297,208 @@ export class ExcelAiService {
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .trim();
+  }
+
+  // ==================== PEACHTREE / SAGE 50 AUTO-DETECTION ====================
+
+  private isPeachtreeChartSheet(sheet: ParsedExcelSheet): boolean {
+    const hdrs = sheet.headers.map(h => this.normalizeText(h));
+    const hasAccountId = hdrs.some(h => h === 'account id' || h === 'account number');
+    const hasAccountDescOrType = hdrs.some(h => h === 'account description' || h === 'account type');
+    const hasGlJournal = hdrs.some(h => h.includes('g/l account') || h.includes('gl account') || h.includes('distributions'));
+    return hasAccountId && hasAccountDescOrType && !hasGlJournal;
+  }
+
+  private isPeachtreeJournalSheet(sheet: ParsedExcelSheet): boolean {
+    const hdrs = sheet.headers.map(h => this.normalizeText(h));
+    const hasGl = hdrs.some(h => h.includes('g/l account') || h.includes('gl account'));
+    const hasAmt = hdrs.some(h => h === 'amount' || h === 'debit' || h === 'credit');
+    return hasGl && hasAmt;
+  }
+
+  private mapPeachtreeType(rawType: string, accountId: string, desc: string): { tipo: AccountType; isCash: boolean } {
+    const t = this.normalizeText(rawType);
+    const num = /^\d+$/.test(t) ? parseInt(t, 10) : NaN;
+    if (!isNaN(num)) {
+      if (num === 0) return { tipo: 'Activo', isCash: true };
+      if (num >= 1 && num <= 9) return { tipo: 'Activo', isCash: false };
+      if (num >= 10 && num <= 15) return { tipo: 'Pasivo', isCash: false };
+      if (num >= 16 && num <= 20) return { tipo: 'Patrimonio', isCash: false };
+      if (num === 21 || num === 22) return { tipo: 'Ingreso', isCash: false };
+      if (num === 23) return { tipo: 'Costo', isCash: false };
+      return { tipo: 'Gasto', isCash: false };
+    }
+    if (/(cash|efectivo|banco|caja)/.test(t)) return { tipo: 'Activo', isCash: true };
+    if (/(asset|receivable|inventory|activo)/.test(t)) return { tipo: 'Activo', isCash: false };
+    if (/(liabilit|payable|pasivo)/.test(t)) return { tipo: 'Pasivo', isCash: false };
+    if (/(equity|capital|retained|patrimonio)/.test(t)) return { tipo: 'Patrimonio', isCash: false };
+    if (/(income|revenue|sales|ingreso|venta)/.test(t)) return { tipo: 'Ingreso', isCash: false };
+    if (/(cost of sales|cogs|costo)/.test(t)) return { tipo: 'Costo', isCash: false };
+    if (/(expense|gasto)/.test(t)) return { tipo: 'Gasto', isCash: false };
+
+    const code = (accountId || '').replace(/[^0-9]/g, '');
+    const first = code.charAt(0);
+    if (first === '1') {
+      const isCash = /^10[012]/.test(code) || /^110[12]/.test(code) || /(caja|banco|cash|bank)/.test(this.normalizeText(desc));
+      return { tipo: 'Activo', isCash };
+    }
+    if (first === '2') return { tipo: 'Pasivo', isCash: false };
+    if (first === '3') return { tipo: 'Patrimonio', isCash: false };
+    if (first === '4') return { tipo: 'Ingreso', isCash: false };
+    if (first === '5') return { tipo: 'Costo', isCash: false };
+    return { tipo: 'Gasto', isCash: false };
+  }
+
+  private formatPeachtreeDate(val: any): string {
+    if (!val) return new Date().toISOString().split('T')[0];
+    if (val instanceof Date && !isNaN(val.getTime())) return val.toISOString().split('T')[0];
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+    const mdy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    if (mdy) {
+      let m = parseInt(mdy[1], 10);
+      let d = parseInt(mdy[2], 10);
+      let y = parseInt(mdy[3], 10);
+      if (y < 100) y += y >= 70 ? 1900 : 2000;
+      if (m > 12 && d <= 12) {
+        const tmp = m;
+        m = d;
+        d = tmp;
+      }
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+    return this.formatDate(val);
+  }
+
+  private extractPeachtreeCategories(
+    sheet: ParsedExcelSheet,
+    existingCatByNorm: Map<string, AiCategoryOption>,
+    proposedCatSet: Set<string>
+  ): ExcelCategoryProposal[] {
+    const colId = sheet.headers.find(h => ['account id', 'account number'].includes(this.normalizeText(h))) || '';
+    const colDesc = sheet.headers.find(h => ['account description', 'description', 'account name'].includes(this.normalizeText(h))) || '';
+    const colType = sheet.headers.find(h => ['account type', 'type'].includes(this.normalizeText(h))) || '';
+    const colInactive = sheet.headers.find(h => this.normalizeText(h) === 'inactive') || '';
+
+    const out: ExcelCategoryProposal[] = [];
+    sheet.rows.forEach((row, idx) => {
+      const code = String(row[colId] ?? '').trim();
+      const name = String(row[colDesc] ?? '').trim() || (code ? `Cuenta ${code}` : '');
+      if (!name) return;
+      const rawType = colType ? String(row[colType] ?? '').trim() : '';
+      const inactive = colInactive ? String(row[colInactive] ?? '').trim().toLowerCase() === 'true' : false;
+      const mapped = this.mapPeachtreeType(rawType, code, name);
+      const normName = this.normalizeText(name);
+      if (proposedCatSet.has(normName)) return;
+      proposedCatSet.add(normName);
+
+      const alreadyExists = existingCatByNorm.has(normName);
+      out.push({
+        id: `pt-cat-${sheet.workbookName}-${idx}`,
+        selected: !alreadyExists && !inactive,
+        workbookName: sheet.workbookName,
+        sheetName: sheet.sheetName,
+        code: code || undefined,
+        name,
+        tipo: mapped.tipo,
+        alreadyExists,
+        reason: `Peachtree Account Type ${rawType || 'auto'} (${mapped.tipo})`
+      });
+    });
+    return out;
+  }
+
+  private extractPeachtreeJournalMovements(
+    sheet: ParsedExcelSheet,
+    existingCategories: AiCategoryOption[],
+    proposedCategories: ExcelCategoryProposal[]
+  ): ExcelMovementProposal[] {
+    const findHdr = (preds: string[]) =>
+      sheet.headers.find(h => preds.some(p => this.normalizeText(h) === p || this.normalizeText(h).includes(p))) || '';
+
+    const colDate = findHdr(['date', 'fecha']);
+    const colRef = findHdr(['reference', 'ref']);
+    const colGl = findHdr(['g/l account', 'gl account', 'account id']);
+    const colDesc = findHdr(['description', 'memo', 'descripcion']);
+    const colAmt = findHdr(['amount', 'monto']);
+
+    const catByCode = new Map<string, { id: number | string | null; name: string; tipo: AccountType; isCash: boolean }>();
+    proposedCategories.forEach(c => {
+      if (c.code) {
+        const isCash = c.tipo === 'Activo' && /(caja|banco|cash|bank|efectivo)/.test(this.normalizeText(c.name));
+        catByCode.set(c.code.trim().toLowerCase(), { id: null, name: c.name, tipo: c.tipo, isCash });
+      }
+    });
+    existingCategories.forEach((c: any) => {
+      const code = c.codigo ? String(c.codigo).trim().toLowerCase() : '';
+      if (code) {
+        const isCash = c.tipo === 'Activo' && /(caja|banco|cash|bank|efectivo)/.test(this.normalizeText(c.nombre));
+        catByCode.set(code, { id: c.id, name: c.nombre, tipo: c.tipo as AccountType, isCash });
+      }
+    });
+
+    type RawLine = { rowNumber: number; date: string; ref: string; gl: string; desc: string; amount: number };
+    const groups: RawLine[][] = [];
+    const groupMap = new Map<string, RawLine[]>();
+
+    sheet.rows.forEach((row, idx) => {
+      const gl = String(row[colGl] ?? '').trim();
+      const amount = this.parseAmount(row[colAmt]);
+      if (!gl || Math.abs(amount) < 0.001) return;
+      const date = this.formatPeachtreeDate(row[colDate]);
+      const ref = colRef ? String(row[colRef] ?? '').trim() : '';
+      const desc = colDesc ? String(row[colDesc] ?? '').trim() : '';
+      const key = ref ? `${date}__${ref}` : `${date}__row_${idx}`;
+      let list = groupMap.get(key);
+      if (!list) {
+        list = [];
+        groupMap.set(key, list);
+        groups.push(list);
+      }
+      list.push({ rowNumber: sheet.headerRowIndex + idx + 2, date, ref, gl, desc, amount });
+    });
+
+    const out: ExcelMovementProposal[] = [];
+    let seq = 0;
+
+    for (const lines of groups) {
+      const enriched = lines.map(l => {
+        const known = catByCode.get(l.gl.toLowerCase());
+        if (known) return { line: l, ...known };
+        const inferred = this.mapPeachtreeType('', l.gl, l.desc);
+        return { line: l, id: null as number | string | null, name: `Cuenta ${l.gl}`, tipo: inferred.tipo, isCash: inferred.isCash };
+      });
+      const hasBank = enriched.some(e => e.isCash);
+      const hasNonBank = enriched.some(e => !e.isCash);
+
+      for (const item of enriched) {
+        if (lines.length >= 2 && hasBank && hasNonBank && item.isCash) continue;
+        const isCreditNormal = item.tipo === 'Ingreso' || item.tipo === 'Pasivo' || item.tipo === 'Patrimonio';
+        const noxAmount = Math.round((isCreditNormal ? -item.line.amount : item.line.amount) * 100) / 100;
+        const matchedExisting = existingCategories.find(
+          c => this.normalizeText(c.nombre) === this.normalizeText(item.name)
+        );
+        seq += 1;
+        out.push({
+          id: `pt-mov-${sheet.workbookName}-${seq}`,
+          selected: true,
+          workbookName: sheet.workbookName,
+          sheetName: sheet.sheetName,
+          rowNumber: item.line.rowNumber,
+          date: item.line.date,
+          description: item.line.desc || item.name,
+          reference: item.line.ref || undefined,
+          amount: noxAmount,
+          tipo: item.tipo,
+          categoryId: matchedExisting ? matchedExisting.id : item.id,
+          suggestedCategoryName: item.name,
+          confidence: 0.96,
+          reason: `Peachtree G/L ${item.line.gl} (${item.tipo})`,
+          status: 'ready'
+        });
+      }
+    }
+
+    return out;
   }
 }
