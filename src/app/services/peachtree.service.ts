@@ -1658,13 +1658,14 @@ export class PeachtreeService {
       }
     }
 
-    // 9. Optionally archive original Peachtree files into client Documentos
+    // 9. Optionally archive original Peachtree files into client Documentos (marked status=3 Procesado)
     for (const file of archiveFiles) {
       try {
         const fd = new FormData();
         fd.append('archivo', file);
         fd.append('idcliente', idcliente);
         fd.append('idencargado', idcreador);
+        fd.append('status', '3');
         const resp = await firstValueFrom(this.dataService.subirarchivo(fd));
         if (resp?.ok !== false) result.documentsArchived += 1;
       } catch {
