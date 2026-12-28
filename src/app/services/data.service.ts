@@ -89,6 +89,7 @@ export interface PayrollPayment {
   periodo_fin: string;
   salario_bruto: number;
   deducciones: number;
+  servicios_profesionales?: number;
   salario_neto: number;
   fecha_pago: string;
   idmovimiento: string | null;

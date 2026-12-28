@@ -122,6 +122,7 @@ export interface SmartDocumentPlan {
   pageOrSheetInfo: string;
   payrollData?: PayrollParseResult;
   reflectPayrollInAccounting: boolean;
+  includeServProfInPayroll?: boolean;
   activePreviewSection: SmartSectionKey;
   showDiscarded: boolean;
   usefulItems: {
@@ -699,6 +700,7 @@ export class AiReceiptService {
             pageOrSheetInfo: `${payroll.sheetsDetected.length} hojas (${payroll.periods.join(', ') || 'Planilla'})`,
             payrollData: payroll,
             reflectPayrollInAccounting: false,
+            includeServProfInPayroll: true,
             activePreviewSection: 'nomina',
             showDiscarded: discardedItems.length > 0,
             usefulItems,

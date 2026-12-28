@@ -279,6 +279,7 @@ newCategory: any;
   payrollImportFile: File | null = null;
   payrollImportPeriodFilter = 'ALL';
   payrollImportReflectAccounting = false;
+  payrollImportIncludeServProf = true;
   payrollImportArchiveDoc = true;
   payrollImportParsing = false;
   payrollImportSaving = false;
@@ -297,6 +298,7 @@ newCategory: any;
     periodo_fin: '',
     salario_bruto: 0,
     deducciones: 0,
+    servicios_profesionales: 0,
     fecha_pago: new Date().toISOString().split('T')[0],
     reflejarEnContabilidad: true
   };
@@ -1222,6 +1224,7 @@ public datas:any
                 periodo_fin: e.periodo_fin,
                 salario_bruto: e.salario_bruto,
                 deducciones: e.deducciones,
+                servicios_profesionales: plan.includeServProfInPayroll !== false ? (e.servicios_profesionales || 0) : 0,
                 fecha_pago: e.fecha_pago,
                 reflejarEnContabilidad: plan.reflectPayrollInAccounting
               })
@@ -2167,6 +2170,7 @@ public datas:any
     periodo_fin: '',
     salario_bruto: 0,
     deducciones: 0,
+    servicios_profesionales: 0,
     fecha_pago: ''
   };
 
@@ -2178,6 +2182,7 @@ public datas:any
       periodo_fin: (p.periodo_fin || '').slice(0, 10),
       salario_bruto: Number(p.salario_bruto) || 0,
       deducciones: Number(p.deducciones) || 0,
+      servicios_profesionales: Number(p.servicios_profesionales) || 0,
       fecha_pago: (p.fecha_pago || '').slice(0, 10)
     };
     this.showEditPayModal = true;
@@ -2189,7 +2194,8 @@ public datas:any
     this.dataService.actualizarPagoNomina({
       ...this.editPayForm,
       salario_bruto: Number(this.editPayForm.salario_bruto),
-      deducciones: Number(this.editPayForm.deducciones)
+      deducciones: Number(this.editPayForm.deducciones),
+      servicios_profesionales: Number(this.editPayForm.servicios_profesionales) || 0
     }).subscribe({
       next: (resp) => {
         this.savingEditPay = false;
@@ -2596,6 +2602,7 @@ public datas:any
           periodo_fin: row.periodo_fin,
           salario_bruto: Number(row.salario_bruto),
           deducciones: Number(row.deducciones),
+          servicios_profesionales: Number(row.servicios_profesionales || 0),
           salario_neto: Number(row.salario_neto),
           fecha_pago: row.fecha_pago,
           idmovimiento: row.idmovimiento != null ? String(row.idmovimiento) : null
@@ -2620,6 +2627,7 @@ public datas:any
       periodo_fin: this.newPayrollPayment.periodo_fin,
       salario_bruto: this.newPayrollPayment.salario_bruto,
       deducciones: this.newPayrollPayment.deducciones,
+      servicios_profesionales: Number(this.newPayrollPayment.servicios_profesionales) || 0,
       fecha_pago: this.newPayrollPayment.fecha_pago,
       reflejarEnContabilidad: this.newPayrollPayment.reflejarEnContabilidad
     };
@@ -2634,6 +2642,7 @@ public datas:any
           periodo_fin: '',
           salario_bruto: 0,
           deducciones: 0,
+          servicios_profesionales: 0,
           fecha_pago: new Date().toISOString().split('T')[0],
           reflejarEnContabilidad: true
         };
@@ -2721,7 +2730,10 @@ public datas:any
   }
 
   get selectedPayrollImportNeto(): number {
-    return this.selectedPayrollImportPayments.reduce((s, p) => s + p.salario_neto, 0);
+    return this.selectedPayrollImportPayments.reduce(
+      (s, p) => s + p.salario_neto + (this.payrollImportIncludeServProf ? (p.servicios_profesionales || 0) : 0),
+      0
+    );
   }
 
   toggleAllPayrollImportPayments(checked: boolean) {
@@ -2889,6 +2901,7 @@ public datas:any
               periodo_fin: p.periodo_fin,
               salario_bruto: p.salario_base,
               deducciones: p.deducciones,
+              servicios_profesionales: this.payrollImportIncludeServProf ? (p.servicios_profesionales || 0) : 0,
               fecha_pago: p.fecha_pago,
               reflejarEnContabilidad: this.payrollImportReflectAccounting
             })
