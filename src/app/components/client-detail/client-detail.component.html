@@ -601,6 +601,15 @@
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            (click)="openPeachtreeModal('import')"
+            class="flex items-center gap-1.5 px-3.5 py-2 border border-indigo-500/40 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 rounded-xl text-sm font-bold hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition-all shadow-sm"
+          >
+            <lucide-icon [img]="BookOpen" class="w-4 h-4"></lucide-icon>
+            <span>Traer desde Peachtree</span>
+          </button>
+
+          <button
+            type="button"
             (click)="documentos()"
             class="flex items-center gap-1.5 px-3 py-2 border border-gray-200 dark:border-slate-700 dark:bg-slate-900 text-navy-800 dark:text-slate-200 rounded-xl text-sm font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all shadow-sm"
             title="Actualizar lista de documentos"

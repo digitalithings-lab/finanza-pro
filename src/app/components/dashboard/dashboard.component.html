@@ -130,6 +130,18 @@
         <span class="font-medium whitespace-nowrap transition-opacity duration-200" [class.hidden]="!isSidebarOpen">Reportes</span>
       </a>
 
+      <a
+        routerLink="/dashboard/peachtree"
+        (click)="onNavClick()"
+        routerLinkActive="bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+        [ngClass]="isSidebarOpen ? 'px-3 justify-start' : 'px-0 justify-center'"
+        class="flex items-center gap-3 py-2.5 rounded-xl text-gray-500 dark:text-slate-400 hover:bg-indigo-50/70 dark:hover:bg-indigo-500/15 hover:text-indigo-700 dark:hover:text-indigo-300 transition-all duration-200 group"
+        title="Peachtree / Sage 50"
+      >
+        <lucide-icon [img]="BookOpen" class="w-5 h-5 shrink-0 group-hover:scale-110 transition-transform"></lucide-icon>
+        <span class="font-medium whitespace-nowrap transition-opacity duration-200" [class.hidden]="!isSidebarOpen">Peachtree / Sage 50</span>
+      </a>
+
       <div *ngIf="!hasRole || isMaster" class="my-2 border-t border-gray-100 dark:border-slate-800"></div>
 
       <a

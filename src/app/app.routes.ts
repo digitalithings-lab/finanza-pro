@@ -10,6 +10,7 @@ import { UsuariosComponent } from './components/usuarios/usuarios.component';
 import { DocumentsInboxComponent } from './components/documents-inbox/documents-inbox.component';
 import { PortfolioLedgerComponent } from './components/portfolio-ledger/portfolio-ledger.component';
 import { AgendaFiscalComponent } from './components/agenda-fiscal/agenda-fiscal.component';
+import { PeachtreeHubComponent } from './components/peachtree-hub/peachtree-hub.component';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
@@ -24,6 +25,7 @@ export const routes: Routes = [
       { path: 'cartera', component: PortfolioLedgerComponent },
       { path: 'agenda', component: AgendaFiscalComponent },
       { path: 'reports', component: ReportsComponent },
+      { path: 'peachtree', component: PeachtreeHubComponent },
       { path: 'personal', component: PersonalcomponentComponent },
       { path: 'usuarios', component: UsuariosComponent }
     ]

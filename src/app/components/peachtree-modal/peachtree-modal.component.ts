@@ -457,19 +457,25 @@ type PreviewTab = 'movements' | 'accounts' | 'invoices' | 'payables' | 'employee
                 </table>
               </div>
 
-              <div class="flex justify-end gap-2 pt-2">
-                <button type="button" (click)="handleClose()" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800">
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  [disabled]="importing || totalSelectedRecords === 0"
-                  (click)="confirmImport()"
-                  class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 disabled:opacity-40"
-                >
-                  <lucide-icon [img]="CircleCheck" class="w-4 h-4"></lucide-icon>
-                  <span>{{ importing ? 'Importando a NOX...' : 'Importar ' + totalSelectedRecords + ' registro(s) a NOX' }}</span>
-                </button>
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-slate-300 cursor-pointer select-none">
+                  <input type="checkbox" [(ngModel)]="archiveToDocs" class="rounded border-gray-300" />
+                  <span>Guardar también copia de los archivos en Documentos del cliente</span>
+                </label>
+                <div class="flex items-center gap-2">
+                  <button type="button" (click)="handleClose()" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800">
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    [disabled]="importing || (totalSelectedRecords === 0 && !archiveToDocs)"
+                    (click)="confirmImport()"
+                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 disabled:opacity-40"
+                  >
+                    <lucide-icon [img]="CircleCheck" class="w-4 h-4"></lucide-icon>
+                    <span>{{ importing ? 'Importando a NOX...' : 'Importar ' + totalSelectedRecords + ' registro(s) a NOX' }}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </ng-container>
@@ -613,6 +619,8 @@ export class PeachtreeModalComponent implements OnChanges {
   isDragging = false;
   parsing = false;
   importing = false;
+  archiveToDocs = true;
+  lastSelectedFiles: File[] = [];
   parseResult: PeachtreeParseResult | null = null;
   previewPane: PreviewTab = 'movements';
 
@@ -675,6 +683,7 @@ export class PeachtreeModalComponent implements OnChanges {
   async processFiles(files: File[]): Promise<void> {
     this.parsing = true;
     this.parseResult = null;
+    this.lastSelectedFiles = files;
     try {
       const res = await this.peachtree.parsePeachtreeFiles(files, this.categories, this.employees);
       this.parseResult = res;
@@ -726,8 +735,14 @@ export class PeachtreeModalComponent implements OnChanges {
     if (!this.parseResult || !this.clientId || !this.tenantId || this.importing) return;
     this.importing = true;
     try {
-      const res = await this.peachtree.importAllToNox(this.clientId, this.tenantId, this.parseResult);
+      const res = await this.peachtree.importAllToNox(
+        this.clientId,
+        this.tenantId,
+        this.parseResult,
+        this.archiveToDocs ? this.lastSelectedFiles : []
+      );
       this.parseResult = null;
+      this.lastSelectedFiles = [];
       this.imported.emit(res);
       this.closed.emit();
     } catch {

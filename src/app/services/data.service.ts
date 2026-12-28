@@ -254,7 +254,10 @@ export class DataService {
 
       archivos (data:any){
         return this.http.post<any>(this.url + `archivosclients`, data);
-    
+      }
+
+      subirarchivo(formData: FormData) {
+        return this.http.post<any>(this.url + 'subirarchivo', formData);
       }
 
 

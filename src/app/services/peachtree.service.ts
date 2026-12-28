@@ -141,6 +141,7 @@ export interface PeachtreeImportResult {
   employeesCreated: number;
   payrollImported: number;
   assetsImported: number;
+  documentsArchived: number;
 }
 
 const FILE_KIND_LABELS: Record<PeachtreeFileKind, string> = {
@@ -992,7 +993,8 @@ export class PeachtreeService {
   async importAllToNox(
     idcliente: string,
     idcreador: string,
-    parsed: PeachtreeParseResult
+    parsed: PeachtreeParseResult,
+    archiveFiles: File[] = []
   ): Promise<PeachtreeImportResult> {
     const result: PeachtreeImportResult = {
       categoriesCreated: 0,
@@ -1002,6 +1004,7 @@ export class PeachtreeService {
       employeesCreated: 0,
       payrollImported: 0,
       assetsImported: 0,
+      documentsArchived: 0,
     };
 
     // 1. Categories
@@ -1186,6 +1189,20 @@ export class PeachtreeService {
           estado: 'En uso',
         }));
         if (resp?.ok) result.assetsImported += 1;
+      } catch {
+        // continue
+      }
+    }
+
+    // 8. Optionally archive original Peachtree files into client Documentos
+    for (const file of archiveFiles) {
+      try {
+        const fd = new FormData();
+        fd.append('archivo', file);
+        fd.append('idcliente', idcliente);
+        fd.append('idencargado', idcreador);
+        const resp = await firstValueFrom(this.dataService.subirarchivo(fd));
+        if (resp?.ok !== false) result.documentsArchived += 1;
       } catch {
         // continue
       }

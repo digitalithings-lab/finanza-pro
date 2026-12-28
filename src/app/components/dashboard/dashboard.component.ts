@@ -29,7 +29,8 @@ import {
   Inbox,
   Wallet,
   CalendarClock,
-  ShieldCheck
+  ShieldCheck,
+  BookOpen
 } from 'lucide-angular';
 
 @Component({
@@ -75,6 +76,7 @@ export class DashboardComponent implements OnInit {
   readonly LayoutDashboard = LayoutDashboard;
   readonly Users = Users;
   readonly FileText = FileText;
+  readonly BookOpen = BookOpen;
   readonly LogOut = LogOut;
   readonly Menu = Menu;
   readonly X = X;

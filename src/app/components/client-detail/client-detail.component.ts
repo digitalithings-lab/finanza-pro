@@ -119,6 +119,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
     employeesCreated?: number;
     payrollImported?: number;
     assetsImported?: number;
+    documentsArchived?: number;
   }) {
     const parts: string[] = [];
     if (res.categoriesCreated) parts.push(`${res.categoriesCreated} cuentas`);
@@ -128,6 +129,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
     if (res.employeesCreated) parts.push(`${res.employeesCreated} empleados`);
     if (res.payrollImported) parts.push(`${res.payrollImported} pagos nómina`);
     if (res.assetsImported) parts.push(`${res.assetsImported} activos fijos`);
+    if (res.documentsArchived) parts.push(`${res.documentsArchived} archivo(s) en Documentos`);
 
     this.showNotification(
       parts.length > 0
@@ -135,6 +137,7 @@ export class ClientDetailComponent implements OnInit, OnDestroy {
         : 'Importación Peachtree completada.',
       'success'
     );
+    this.documentos();
     this.getCategoriesByTipo();
     this.getmovimientos();
     this.getFacturas();
