@@ -636,19 +636,44 @@ public datas:any
   }
 
   // Document Methods
-  onFileSelected(event: any) {
-    const file: File = event.target.files[0];
-    if (file && this.client) {
-      const newDoc: Document = {
-        id: 'd' + Date.now(),
-        clientId: this.client.id,
-        name: file.name,
-        type: file.type.split('/')[1].toUpperCase() || 'PDF',
-        uploadDate: new Date().toISOString().split('T')[0],
-        size: (file.size / (1024 * 1024)).toFixed(2) + ' MB',
-        url: '#'
-      };
-      this.dataService.addDocument(newDoc);
+  uploadingDocuments = false;
+
+  async onFileSelected(event: any) {
+    const input = event?.target as HTMLInputElement;
+    const files: File[] = input?.files ? Array.from(input.files) : [];
+    if (input) input.value = '';
+    if (files.length === 0 || !this.ids) return;
+
+    const idencargado = this.tenantId || this.datos?.idcreador || this.datos?.idasignado || '';
+    this.uploadingDocuments = true;
+    let ok = 0;
+    let fail = 0;
+
+    for (const file of files) {
+      const fd = new FormData();
+      fd.append('archivo', file);
+      fd.append('idcliente', String(this.ids));
+      fd.append('idencargado', String(idencargado));
+      try {
+        const resp = await firstValueFrom(this.dataService.subirarchivo(fd));
+        if (resp?.success !== false && resp?.ok !== false) ok++;
+        else fail++;
+      } catch {
+        fail++;
+      }
+    }
+
+    this.uploadingDocuments = false;
+    if (ok > 0) {
+      this.showNotification(
+        fail === 0
+          ? `${ok} documento(s) subido(s) correctamente al expediente.`
+          : `${ok} documento(s) subido(s), ${fail} fallaron.`,
+        fail === 0 ? 'success' : 'error'
+      );
+      this.documentos();
+    } else {
+      this.showNotification('No se pudo subir el documento. Verifica tu conexión o el tamaño del archivo (máx. 15 MB).', 'error');
     }
   }
 

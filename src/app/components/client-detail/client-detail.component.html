@@ -630,10 +630,10 @@
             <span *ngIf="isAnalyzingAllDocs">Examinando {{ docAnalysisProgress.current }}/{{ docAnalysisProgress.total }}...</span>
           </button>
 
-          <input #fileInput type="file" (change)="onFileSelected($event)" class="hidden">
-          <button (click)="fileInput.click()" class="flex items-center gap-2 px-4 py-2 border border-gray-200 dark:border-slate-700 dark:bg-slate-900 text-navy-800 dark:text-slate-200 rounded-xl text-sm font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all shadow-sm">
+          <input #fileInput type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls,.csv,.doc,.docx" (change)="onFileSelected($event)" class="hidden">
+          <button type="button" [disabled]="uploadingDocuments" (click)="fileInput.click()" class="flex items-center gap-2 px-4 py-2 border border-gray-200 dark:border-slate-700 dark:bg-slate-900 text-navy-800 dark:text-slate-200 rounded-xl text-sm font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all shadow-sm disabled:opacity-50">
             <lucide-icon [img]="Upload" class="w-4 h-4"></lucide-icon>
-            Subir PDF
+            <span>{{ uploadingDocuments ? 'Subiendo...' : 'Subir Documento(s)' }}</span>
           </button>
         </div>
       </div>
