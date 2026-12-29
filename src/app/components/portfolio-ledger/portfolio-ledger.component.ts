@@ -377,7 +377,10 @@ export class PortfolioLedgerComponent implements OnInit {
   }
 
   pagarFactura(f: any) {
-    this.dataService.marcarFacturaPagada({ id: f.id }).subscribe(() => { this.cargar(); this.notify('Factura marcada como pagada'); });
+    this.dataService.marcarFacturaPagada({ id: f.id }).subscribe({
+      next: () => { this.cargar(); this.notify('Factura marcada como pagada'); },
+      error: () => this.notify('Error al actualizar la factura')
+    });
   }
   async eliminarFactura(f: any) {
     const confirmed = await this.confirmDialog.confirm({
@@ -388,7 +391,10 @@ export class PortfolioLedgerComponent implements OnInit {
       variant: 'danger'
     });
     if (!confirmed) return;
-    this.dataService.eliminarFactura({ id: f.id }).subscribe(() => { this.cargar(); this.notify('Factura eliminada'); });
+    this.dataService.eliminarFactura({ id: f.id }).subscribe({
+      next: () => { this.cargar(); this.notify('Factura eliminada'); },
+      error: () => this.notify('Error al eliminar la factura')
+    });
   }
   openEditFactura(f: any) {
     this.editFacturaForm = {
@@ -413,7 +419,10 @@ export class PortfolioLedgerComponent implements OnInit {
   }
 
   pagarCxp(p: any) {
-    this.dataService.pagarCxp({ id: p.id }).subscribe(() => { this.cargar(); this.notify('Cuenta por pagar marcada como pagada'); });
+    this.dataService.pagarCxp({ id: p.id }).subscribe({
+      next: () => { this.cargar(); this.notify('Cuenta por pagar marcada como pagada'); },
+      error: () => this.notify('Error al actualizar cuenta por pagar')
+    });
   }
   async eliminarCxp(p: any) {
     const confirmed = await this.confirmDialog.confirm({
@@ -424,7 +433,10 @@ export class PortfolioLedgerComponent implements OnInit {
       variant: 'danger'
     });
     if (!confirmed) return;
-    this.dataService.eliminarCxp({ id: p.id }).subscribe(() => { this.cargar(); this.notify('Cuenta por pagar eliminada'); });
+    this.dataService.eliminarCxp({ id: p.id }).subscribe({
+      next: () => { this.cargar(); this.notify('Cuenta por pagar eliminada'); },
+      error: () => this.notify('Error al eliminar cuenta por pagar')
+    });
   }
   openEditCxp(p: any) {
     this.editCxpForm = {

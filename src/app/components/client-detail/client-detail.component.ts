@@ -4292,14 +4292,34 @@ public datas:any
   }
 
   pagarCxp(item: Payable) {
-    this.dataService.pagarCxp({ id: item.id }).subscribe(resp => {
-      if (resp?.ok) this.getCxp();
+    this.dataService.pagarCxp({ id: item.id }).subscribe({
+      next: resp => {
+        if (resp?.ok) {
+          this.getCxp();
+          this.showNotification('Cuenta por pagar marcada como pagada', 'success');
+        }
+      },
+      error: () => this.showNotification('Error al marcar la cuenta por pagar', 'error')
     });
   }
 
-  eliminarCxp(item: Payable) {
-    this.dataService.eliminarCxp({ id: item.id }).subscribe(resp => {
-      if (resp?.ok) this.getCxp();
+  async eliminarCxp(item: Payable) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar cuenta por pagar',
+      message: `¿Eliminar la cuenta por pagar de ${item.proveedor || 'este proveedor'}?`,
+      detail: 'Esta acción eliminará el registro de forma permanente.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
+    this.dataService.eliminarCxp({ id: item.id }).subscribe({
+      next: resp => {
+        if (resp?.ok) {
+          this.getCxp();
+          this.showNotification('Cuenta por pagar eliminada', 'success');
+        }
+      },
+      error: () => this.showNotification('Error al eliminar cuenta por pagar', 'error')
     });
   }
 
@@ -4374,9 +4394,23 @@ public datas:any
     });
   }
 
-  eliminarActivoFijo(item: FixedAsset) {
-    this.dataService.eliminarActivoFijo({ id: item.id }).subscribe(resp => {
-      if (resp?.ok) this.getActivosFijos();
+  async eliminarActivoFijo(item: FixedAsset) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar activo fijo',
+      message: `¿Eliminar el activo "${item.descripcion || item.codigo}"?`,
+      detail: 'Se quitará del registro de activos fijos y del balance general.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
+    this.dataService.eliminarActivoFijo({ id: item.id }).subscribe({
+      next: resp => {
+        if (resp?.ok) {
+          this.getActivosFijos();
+          this.showNotification('Activo fijo eliminado', 'success');
+        }
+      },
+      error: () => this.showNotification('Error al eliminar activo fijo', 'error')
     });
   }
 
@@ -4450,14 +4484,34 @@ public datas:any
   }
 
   pagarDeclaracionImpuesto(item: TaxDeclaration) {
-    this.dataService.pagarDeclaracionImpuesto({ id: item.id }).subscribe(resp => {
-      if (resp?.ok) this.getDeclaracionesImpuestos();
+    this.dataService.pagarDeclaracionImpuesto({ id: item.id }).subscribe({
+      next: resp => {
+        if (resp?.ok) {
+          this.getDeclaracionesImpuestos();
+          this.showNotification('Declaración marcada como pagada', 'success');
+        }
+      },
+      error: () => this.showNotification('Error al actualizar la declaración', 'error')
     });
   }
 
-  eliminarDeclaracionImpuesto(item: TaxDeclaration) {
-    this.dataService.eliminarDeclaracionImpuesto({ id: item.id }).subscribe(resp => {
-      if (resp?.ok) this.getDeclaracionesImpuestos();
+  async eliminarDeclaracionImpuesto(item: TaxDeclaration) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Eliminar declaración de impuesto',
+      message: `¿Eliminar la declaración ${item.tipo_impuesto} (${item.periodo_declarado || 'sin período'})?`,
+      detail: 'Esta acción eliminará el registro fiscal de forma permanente.',
+      confirmText: 'Sí, eliminar',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
+    this.dataService.eliminarDeclaracionImpuesto({ id: item.id }).subscribe({
+      next: resp => {
+        if (resp?.ok) {
+          this.getDeclaracionesImpuestos();
+          this.showNotification('Declaración fiscal eliminada', 'success');
+        }
+      },
+      error: () => this.showNotification('Error al eliminar la declaración', 'error')
     });
   }
 

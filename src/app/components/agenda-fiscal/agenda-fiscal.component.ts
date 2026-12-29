@@ -369,9 +369,12 @@ export class AgendaFiscalComponent implements OnInit {
       prioridad: t.prioridad,
       fecha_limite: (t.fecha_limite || '').slice(0, 10) || null,
       estado: nuevoEstado
-    }).subscribe(() => {
-      t.estado = nuevoEstado;
-      this.notify(nuevoEstado === 'Completada' ? 'Tarea completada' : 'Tarea reabierta');
+    }).subscribe({
+      next: () => {
+        t.estado = nuevoEstado;
+        this.notify(nuevoEstado === 'Completada' ? 'Tarea completada' : 'Tarea reabierta');
+      },
+      error: () => this.notify('Error al actualizar la tarea')
     });
   }
 
@@ -384,9 +387,12 @@ export class AgendaFiscalComponent implements OnInit {
       variant: 'danger'
     });
     if (!confirmed) return;
-    this.dataService.eliminarTarea({ id: t.id }).subscribe(() => {
-      this.tareas = this.tareas.filter(x => String(x.id) !== String(t.id));
-      this.notify('Tarea eliminada');
+    this.dataService.eliminarTarea({ id: t.id }).subscribe({
+      next: () => {
+        this.tareas = this.tareas.filter(x => String(x.id) !== String(t.id));
+        this.notify('Tarea eliminada');
+      },
+      error: () => this.notify('Error al eliminar la tarea')
     });
   }
 
