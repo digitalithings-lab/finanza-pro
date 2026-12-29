@@ -448,35 +448,57 @@
 
         <!-- Tabla 10 Pruebas de Control -->
         <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div class="px-6 py-4 border-b border-gray-100 dark:border-slate-800 bg-gray-50/40 dark:bg-slate-800/40">
-            <h4 class="font-bold text-navy-800 dark:text-slate-100">Pruebas de Control Contable (Metodología Transparente)</h4>
+          <div class="px-6 py-4 border-b border-gray-100 dark:border-slate-800 bg-gray-50/40 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h4 class="font-bold text-navy-800 dark:text-slate-100">Pruebas de Control Contable (Metodología Transparente)</h4>
+              <p class="text-[11px] text-gray-400">Haz clic en cualquier prueba con <strong>FALLA</strong> para ver qué falta e ir directo a corregirlo.</p>
+            </div>
           </div>
-          <div class="overflow-auto max-h-[38vh]">
+          <div class="overflow-auto max-h-[46vh]">
             <table class="w-full text-left text-xs">
               <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800 text-gray-400 uppercase text-[10px] font-bold">
                 <tr>
                   <th class="px-4 py-3">#</th>
-                  <th class="px-4 py-3">Prueba de Control</th>
+                  <th class="px-4 py-3">Prueba de Control y Detalle</th>
                   <th class="px-4 py-3">Resultado</th>
-                  <th class="px-4 py-3 text-right">Peso</th>
                   <th class="px-4 py-3 text-right">Puntaje</th>
+                  <th class="px-4 py-3 text-right">Acción</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
-                <tr *ngFor="let c of controlChecks" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
-                  <td class="px-4 py-2.5 text-gray-400 font-mono">{{ c.num }}</td>
-                  <td class="px-4 py-2.5">
+                <tr *ngFor="let c of controlChecks"
+                  (click)="goToTab(c.targetTab, c.searchHint)"
+                  class="cursor-pointer transition-colors"
+                  [ngClass]="c.cumple ? 'hover:bg-gray-50 dark:hover:bg-slate-800/40' : 'bg-red-50/30 dark:bg-red-500/5 hover:bg-red-50/70 dark:hover:bg-red-500/15'">
+                  <td class="px-4 py-3 text-gray-400 font-mono align-top">{{ c.num }}</td>
+                  <td class="px-4 py-3 align-top">
                     <p class="font-semibold text-navy-800 dark:text-slate-100">{{ c.prueba }}</p>
-                    <p class="text-[11px] text-gray-400">{{ c.explicacion }}</p>
+                    <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">{{ c.explicacion }}</p>
+                    <div *ngIf="!c.cumple && c.detalles.length > 0"
+                      class="mt-2 p-2.5 rounded-xl bg-red-50/80 dark:bg-red-500/10 border border-red-100 dark:border-red-500/20 space-y-1">
+                      <p class="text-[10px] font-extrabold uppercase tracking-wider text-red-600 dark:text-red-400">Qué falla:</p>
+                      <p *ngFor="let d of c.detalles" class="text-[11px] text-red-700 dark:text-red-300 leading-snug">• {{ d }}</p>
+                    </div>
                   </td>
-                  <td class="px-4 py-2.5">
+                  <td class="px-4 py-3 align-top whitespace-nowrap">
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
                       [ngClass]="c.cumple ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300'">
                       {{ c.cumple ? 'OK' : 'FALLA' }}
                     </span>
                   </td>
-                  <td class="px-4 py-2.5 text-right text-gray-500">{{ c.peso }}%</td>
-                  <td class="px-4 py-2.5 text-right font-bold text-navy-800 dark:text-slate-100">{{ c.puntaje }}%</td>
+                  <td class="px-4 py-3 text-right align-top whitespace-nowrap">
+                    <span class="font-bold text-navy-800 dark:text-slate-100">{{ c.puntaje }}%</span>
+                    <span class="text-[10px] text-gray-400"> / {{ c.peso }}%</span>
+                  </td>
+                  <td class="px-4 py-3 text-right align-top whitespace-nowrap">
+                    <button type="button" (click)="$event.stopPropagation(); goToTab(c.targetTab, c.searchHint)"
+                      class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all"
+                      [ngClass]="c.cumple
+                        ? 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700'
+                        : 'bg-red-600 hover:bg-red-700 text-white shadow-sm'">
+                      {{ c.cumple ? 'Ver ' + c.modulo : 'Corregir en ' + c.modulo + ' →' }}
+                    </button>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -511,7 +533,9 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
-              <tr *ngFor="let a of filteredControlAlerts" class="hover:bg-gray-50 dark:hover:bg-slate-800/40">
+              <tr *ngFor="let a of filteredControlAlerts"
+                (click)="goToTab(a.targetTab)"
+                class="cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
                 <td class="px-4 py-3">
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
                     [ngClass]="{
@@ -528,9 +552,9 @@
                 <td class="px-4 py-3 font-bold text-navy-800 dark:text-slate-200 whitespace-nowrap">{{ a.valor }}</td>
                 <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ a.accion }}</td>
                 <td class="px-4 py-3 text-right whitespace-nowrap">
-                  <button type="button" (click)="goToTab(a.targetTab)"
+                  <button type="button" (click)="$event.stopPropagation(); goToTab(a.targetTab)"
                     class="px-3 py-1 rounded-lg bg-navy-800/10 dark:bg-brand-500/20 text-navy-800 dark:text-brand-300 font-bold hover:opacity-80">
-                    Ir a {{ a.modulo }}
+                    Ir a {{ a.modulo }} →
                   </button>
                 </td>
               </tr>
@@ -583,6 +607,45 @@
               <tr *ngIf="filteredPendingTransactions.length === 0">
                 <td colspan="6" class="px-6 py-10 text-center text-emerald-600 dark:text-emerald-400 font-semibold">
                   Excelente: no hay movimientos pendientes de clasificación.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Detalle de Posibles Movimientos Duplicados -->
+      <div *ngIf="potentialDuplicateTransactions.length > 0" class="bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-500/30 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-amber-100 dark:border-amber-500/20 bg-amber-50/50 dark:bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="font-bold text-amber-900 dark:text-amber-200">Posibles Movimientos Duplicados ({{ potentialDuplicateTransactions.length }})</h4>
+            <p class="text-[11px] text-amber-700 dark:text-amber-300/80">Registros con la misma fecha, monto y descripción. Puedes editarlos o eliminar el duplicado aquí mismo.</p>
+          </div>
+          <button type="button" (click)="goToTab('accounting', potentialDuplicateTransactions[0].description || '')"
+            class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold self-start sm:self-auto">
+            Ver en Contabilidad →
+          </button>
+        </div>
+        <div class="overflow-auto max-h-[38vh]">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800 text-gray-400 uppercase text-[10px] font-bold">
+              <tr>
+                <th class="px-4 py-3">Fecha</th>
+                <th class="px-4 py-3">Descripción</th>
+                <th class="px-4 py-3">Categoría</th>
+                <th class="px-4 py-3 text-right">Monto</th>
+                <th class="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+              <tr *ngFor="let d of potentialDuplicateTransactions" class="hover:bg-amber-50/40 dark:hover:bg-slate-800/40">
+                <td class="px-4 py-2.5 text-gray-500 whitespace-nowrap">{{ d.date | date }}</td>
+                <td class="px-4 py-2.5 font-semibold text-navy-800 dark:text-slate-100">{{ d.description }}</td>
+                <td class="px-4 py-2.5 text-gray-600 dark:text-slate-300">{{ d.category }}</td>
+                <td class="px-4 py-2.5 text-right font-bold">${{ d.amount | number:'1.2-2' }}</td>
+                <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                  <button type="button" (click)="openEditTxModal(d)" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline mr-3">Editar</button>
+                  <button type="button" (click)="deleteEntry(d.id)" class="text-xs font-bold text-red-600 dark:text-red-400 hover:underline">Eliminar</button>
                 </td>
               </tr>
             </tbody>
@@ -1436,24 +1499,24 @@
           <div class="bg-navy-800 dark:bg-slate-800/90 dark:border dark:border-slate-700 text-white p-6 rounded-2xl shadow-xl space-y-3">
             <p class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-[0.2em]">Utilidad del Período</p>
             <h2 class="text-4xl font-bold" [ngClass]="utilidadNeta >= 0 ? 'text-white' : 'text-red-400'">
-              {{ utilidadNeta >= 0 ? '+' : '' }}${{ utilidadNeta | number }}
+              {{ utilidadNeta >= 0 ? '+' : '' }}${{ utilidadNeta | number:'1.2-2' }}
             </h2>
             <div class="grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Ingresos</p>
-                <p class="font-bold text-green-400">${{ totalIngresos | number }}</p>
+                <p class="font-bold text-green-400">${{ totalIngresos | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Gastos</p>
-                <p class="font-bold text-red-400">${{ totalGastos | number }}</p>
+                <p class="font-bold text-red-400">${{ totalGastos | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Activos</p>
-                <p class="font-bold text-blue-400">${{ totalAssets | number }}</p>
+                <p class="font-bold text-blue-400">${{ totalAssets | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Pasivos</p>
-                <p class="font-bold text-orange-400">${{ totalLiabilities | number }}</p>
+                <p class="font-bold text-orange-400">${{ totalLiabilities | number:'1.2-2' }}</p>
               </div>
             </div>
           </div>
@@ -1613,13 +1676,13 @@
             <div class="space-y-2">
               <div *ngFor="let item of estadoIngresos" class="flex items-center justify-between text-sm">
                 <span class="text-gray-600 dark:text-slate-300 font-medium">{{ item.nombre }}</span>
-                <span class="font-bold text-navy-800 dark:text-slate-100">${{ item.total | number }}</span>
+                <span class="font-bold text-navy-800 dark:text-slate-100">${{ item.total | number:'1.2-2' }}</span>
               </div>
               <div *ngIf="estadoIngresos.length === 0" class="text-sm text-gray-400 dark:text-slate-500 italic">Sin movimientos de ingresos.</div>
             </div>
             <div class="pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
               <span class="text-xs font-black text-navy-800 dark:text-slate-200 uppercase tracking-wider">Total Ingresos</span>
-              <span class="text-lg font-black text-green-600 dark:text-emerald-400">${{ totalIngresos | number }}</span>
+              <span class="text-lg font-black text-green-600 dark:text-emerald-400">${{ totalIngresos | number:'1.2-2' }}</span>
             </div>
           </div>
 
@@ -1631,13 +1694,13 @@
             <div class="space-y-2">
               <div *ngFor="let item of estadoGastos" class="flex items-center justify-between text-sm">
                 <span class="text-gray-600 dark:text-slate-300 font-medium">{{ item.nombre }}</span>
-                <span class="font-bold text-navy-800 dark:text-slate-100">(${{ item.total | number }})</span>
+                <span class="font-bold text-navy-800 dark:text-slate-100">(${{ item.total | number:'1.2-2' }})</span>
               </div>
               <div *ngIf="estadoGastos.length === 0" class="text-sm text-gray-400 dark:text-slate-500 italic">Sin movimientos de gastos.</div>
             </div>
             <div class="pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
               <span class="text-xs font-black text-navy-800 dark:text-slate-200 uppercase tracking-wider">Total Gastos</span>
-              <span class="text-lg font-black text-red-600 dark:text-red-400">(${{ totalGastos | number }})</span>
+              <span class="text-lg font-black text-red-600 dark:text-red-400">(${{ totalGastos | number:'1.2-2' }})</span>
             </div>
           </div>
         </div>
@@ -1652,12 +1715,12 @@
                 {{ utilidadNeta >= 0 ? 'Utilidad Neta del Período' : 'Pérdida Neta del Período' }}
               </p>
               <p class="text-xs text-gray-400 dark:text-slate-400 mt-0.5">
-                Ingresos ${{ totalIngresos | number }} − Gastos ${{ totalGastos | number }}
+                Ingresos ${{ totalIngresos | number:'1.2-2' }} − Gastos ${{ totalGastos | number:'1.2-2' }}
               </p>
             </div>
             <span class="text-3xl font-black"
               [ngClass]="utilidadNeta >= 0 ? 'text-green-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'">
-              {{ utilidadNeta >= 0 ? '+' : '' }}${{ utilidadNeta | number }}
+              {{ utilidadNeta >= 0 ? '+' : '' }}${{ utilidadNeta | number:'1.2-2' }}
             </span>
           </div>
         </div>
@@ -2106,8 +2169,8 @@
               </div>
             </div>
             <div class="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-slate-800 rounded-xl text-xs">
-              <span class="text-gray-400 dark:text-slate-400 font-semibold">IVA: ${{ newInvoiceIvaMonto | number }}</span>
-              <span class="font-black text-navy-800 dark:text-slate-100">Total: ${{ newInvoiceTotal | number }}</span>
+              <span class="text-gray-400 dark:text-slate-400 font-semibold">IVA: ${{ newInvoiceIvaMonto | number:'1.2-2' }}</span>
+              <span class="font-black text-navy-800 dark:text-slate-100">Total: ${{ newInvoiceTotal | number:'1.2-2' }}</span>
             </div>
             <button (click)="crearFactura()"
               [disabled]="!newInvoice.cliente_final || !newInvoice.concepto || !newInvoice.fecha_vencimiento || !newInvoice.subtotal"
@@ -2122,19 +2185,19 @@
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Facturado</p>
-                <p class="font-bold text-white">${{ totalFacturado | number }}</p>
+                <p class="font-bold text-white">${{ totalFacturado | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Cobrado</p>
-                <p class="font-bold text-green-400">${{ totalCobrado | number }}</p>
+                <p class="font-bold text-green-400">${{ totalCobrado | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Pendiente</p>
-                <p class="font-bold text-amber-400">${{ totalPendiente | number }}</p>
+                <p class="font-bold text-amber-400">${{ totalPendiente | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Vencido</p>
-                <p class="font-bold text-red-400">${{ totalVencido | number }}</p>
+                <p class="font-bold text-red-400">${{ totalVencido | number:'1.2-2' }}</p>
               </div>
             </div>
           </div>
@@ -2154,24 +2217,24 @@
             <div *ngIf="showAgingView" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2">
               <div class="bg-gray-50 dark:bg-slate-800 rounded-xl p-3 text-center">
                 <p class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase">0-30 días</p>
-                <p class="font-black text-navy-800 dark:text-slate-100">${{ agingBuckets.b0_30 | number }}</p>
+                <p class="font-black text-navy-800 dark:text-slate-100">${{ agingBuckets.b0_30 | number:'1.2-2' }}</p>
               </div>
               <div class="bg-amber-50 dark:bg-amber-500/15 rounded-xl p-3 text-center">
                 <p class="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">31-60 días</p>
-                <p class="font-black text-amber-700 dark:text-amber-300">${{ agingBuckets.b31_60 | number }}</p>
+                <p class="font-black text-amber-700 dark:text-amber-300">${{ agingBuckets.b31_60 | number:'1.2-2' }}</p>
               </div>
               <div class="bg-orange-50 dark:bg-orange-500/15 rounded-xl p-3 text-center">
                 <p class="text-[10px] font-bold text-orange-600 dark:text-orange-400 uppercase">61-90 días</p>
-                <p class="font-black text-orange-700 dark:text-orange-300">${{ agingBuckets.b61_90 | number }}</p>
+                <p class="font-black text-orange-700 dark:text-orange-300">${{ agingBuckets.b61_90 | number:'1.2-2' }}</p>
               </div>
               <div class="bg-red-50 dark:bg-red-500/15 rounded-xl p-3 text-center">
                 <p class="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase">+90 días</p>
-                <p class="font-black text-red-700 dark:text-red-300">${{ agingBuckets.b90mas | number }}</p>
+                <p class="font-black text-red-700 dark:text-red-300">${{ agingBuckets.b90mas | number:'1.2-2' }}</p>
               </div>
             </div>
             <div class="flex items-center justify-between pt-2 border-t border-gray-50 dark:border-slate-800">
               <span class="text-xs font-bold text-gray-400 dark:text-slate-400 uppercase">Total por Cobrar</span>
-              <span class="text-lg font-black text-navy-800 dark:text-slate-100">${{ totalPorCobrar | number }}</span>
+              <span class="text-lg font-black text-navy-800 dark:text-slate-100">${{ totalPorCobrar | number:'1.2-2' }}</span>
             </div>
           </div>
 
@@ -2209,7 +2272,7 @@
                     <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ f.concepto }}</td>
                     <td class="px-4 py-3 text-gray-400 dark:text-slate-400 text-xs">{{ f.fecha_emision | date }}</td>
                     <td class="px-4 py-3 text-gray-400 dark:text-slate-400 text-xs">{{ f.fecha_vencimiento | date }}</td>
-                    <td class="px-4 py-3 text-right font-bold text-navy-800 dark:text-slate-100">${{ f.total | number }}</td>
+                    <td class="px-4 py-3 text-right font-bold text-navy-800 dark:text-slate-100">${{ f.total | number:'1.2-2' }}</td>
                     <td class="px-4 py-3">
                       <span class="px-2 py-0.5 rounded text-[10px] font-bold"
                         [ngClass]="{
@@ -2660,7 +2723,7 @@
                   <tr *ngFor="let e of filteredEmployees" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ e.nombre }} {{ e.apellido }}</td>
                     <td class="px-4 py-3 text-gray-600 dark:text-slate-300">{{ e.cargo }}</td>
-                    <td class="px-4 py-3 text-right font-bold text-navy-800 dark:text-slate-100">${{ e.salario_base | number }}</td>
+                    <td class="px-4 py-3 text-right font-bold text-navy-800 dark:text-slate-100">${{ e.salario_base | number:'1.2-2' }}</td>
                     <td class="px-4 py-3">
                       <span class="px-2 py-0.5 rounded text-[10px] font-bold"
                         [ngClass]="e.estado === 'Activo' ? 'bg-green-50 text-green-600 dark:bg-emerald-500/15 dark:text-emerald-400' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'">{{ e.estado }}</span>
@@ -2798,12 +2861,12 @@
                 <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
                   <tr *ngFor="let p of filteredPayrollPayments" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td class="px-4 py-3 font-semibold text-navy-800 dark:text-slate-100">{{ p.nombre }} {{ p.apellido }}</td>
-                    <td class="px-4 py-3 text-gray-400 dark:text-slate-400 text-xs">{{ p.periodo_inicio | date }} - {{ p.periodo_fin | date }}</td>
+                    <td class="px-4 py-3 text-gray-400 dark:text-slate-400 text-xs">{{ p.periodo_inicio | date:'dd/MM/yyyy':'UTC' }} - {{ p.periodo_fin | date:'dd/MM/yyyy':'UTC' }}</td>
                     <td class="px-4 py-3 text-right text-navy-800 dark:text-slate-200">${{ p.salario_bruto | number:'1.2-2' }}</td>
                     <td class="px-4 py-3 text-right text-red-500 dark:text-red-400">-${{ p.deducciones | number:'1.2-2' }}</td>
                     <td class="px-4 py-3 text-right text-indigo-600 dark:text-indigo-400 font-semibold">${{ (p.servicios_profesionales || 0) | number:'1.2-2' }}</td>
                     <td class="px-4 py-3 text-right font-bold text-navy-800 dark:text-slate-100">${{ p.salario_neto | number:'1.2-2' }}</td>
-                    <td class="px-4 py-3 text-gray-400 dark:text-slate-400 text-xs">{{ p.fecha_pago | date }}</td>
+                    <td class="px-4 py-3 text-gray-400 dark:text-slate-400 text-xs">{{ p.fecha_pago | date:'dd/MM/yyyy':'UTC' }}</td>
                     <td class="px-4 py-3">
                       <lucide-icon *ngIf="p.idmovimiento" [img]="CheckCircle" class="w-4 h-4 text-green-500 dark:text-emerald-400"></lucide-icon>
                     </td>
@@ -2880,15 +2943,15 @@
             <div class="grid grid-cols-3 gap-4 border-b border-white/10 pb-6">
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">IVA Cobrado</p>
-                <p class="font-bold text-lg">${{ taxResult.iva_cobrado | number }}</p>
+                <p class="font-bold text-lg">${{ taxResult.iva_cobrado | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">IVA Pagado</p>
-                <p class="font-bold text-lg">${{ taxResult.iva_pagado | number }}</p>
+                <p class="font-bold text-lg">${{ taxResult.iva_pagado | number:'1.2-2' }}</p>
               </div>
               <div>
                 <p class="text-[10px] text-gray-400 dark:text-slate-400 font-bold uppercase">Retención</p>
-                <p class="font-bold text-lg">${{ taxResult.retencion | number }}</p>
+                <p class="font-bold text-lg">${{ taxResult.retencion | number:'1.2-2' }}</p>
               </div>
             </div>
             <div>
@@ -2896,7 +2959,7 @@
                 {{ taxResult.saldo_a_favor ? 'Saldo a Favor' : 'Total a Pagar' }}
               </p>
               <h2 class="text-4xl font-black" [ngClass]="taxResult.saldo_a_favor ? 'text-green-400' : 'text-red-400'">
-                ${{ (taxResult.saldo_a_favor ? -taxResult.total_a_pagar : taxResult.total_a_pagar) | number }}
+                ${{ (taxResult.saldo_a_favor ? -taxResult.total_a_pagar : taxResult.total_a_pagar) | number:'1.2-2' }}
               </h2>
             </div>
           </div>
@@ -3235,7 +3298,7 @@
       <div class="bg-navy-800 dark:bg-slate-800/90 dark:border dark:border-slate-700 text-white p-6 rounded-2xl shadow-xl">
         <p class="text-[10px] font-bold text-gray-400 dark:text-slate-400 uppercase tracking-[0.2em]">Saldo Acumulado Total</p>
         <h2 class="text-4xl font-bold" [ngClass]="saldoAcumuladoTotal >= 0 ? 'text-white' : 'text-red-400'">
-          {{ saldoAcumuladoTotal >= 0 ? '+' : '' }}${{ saldoAcumuladoTotal | number }}
+          {{ saldoAcumuladoTotal >= 0 ? '+' : '' }}${{ saldoAcumuladoTotal | number:'1.2-2' }}
         </h2>
       </div>
 
@@ -3255,7 +3318,7 @@
               </div>
             </div>
             <span class="w-28 text-right text-xs font-bold shrink-0" [ngClass]="f.saldoAcumulado >= 0 ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">
-              ${{ f.saldoAcumulado | number }}
+              ${{ f.saldoAcumulado | number:'1.2-2' }}
             </span>
           </div>
           <div *ngIf="cashFlowByMonth.length === 0" class="text-center text-gray-400 dark:text-slate-500 italic py-8">
@@ -3290,10 +3353,10 @@
             <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
               <tr *ngFor="let f of filteredCashFlow" class="hover:bg-gray-50 dark:hover:bg-slate-800/50 transition-colors">
                 <td class="px-6 py-4 font-semibold text-navy-800 dark:text-slate-100">{{ f.mes }}</td>
-                <td class="px-6 py-4 text-right text-green-600 dark:text-emerald-400 font-bold">${{ f.entradas | number }}</td>
-                <td class="px-6 py-4 text-right text-red-600 dark:text-red-400 font-bold">${{ f.salidas | number }}</td>
-                <td class="px-6 py-4 text-right font-bold" [ngClass]="f.saldoMes >= 0 ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">${{ f.saldoMes | number }}</td>
-                <td class="px-6 py-4 text-right font-black" [ngClass]="f.saldoAcumulado >= 0 ? 'text-navy-800 dark:text-slate-100' : 'text-red-600 dark:text-red-400'">${{ f.saldoAcumulado | number }}</td>
+                <td class="px-6 py-4 text-right text-green-600 dark:text-emerald-400 font-bold">${{ f.entradas | number:'1.2-2' }}</td>
+                <td class="px-6 py-4 text-right text-red-600 dark:text-red-400 font-bold">${{ f.salidas | number:'1.2-2' }}</td>
+                <td class="px-6 py-4 text-right font-bold" [ngClass]="f.saldoMes >= 0 ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">${{ f.saldoMes | number:'1.2-2' }}</td>
+                <td class="px-6 py-4 text-right font-black" [ngClass]="f.saldoAcumulado >= 0 ? 'text-navy-800 dark:text-slate-100' : 'text-red-600 dark:text-red-400'">${{ f.saldoAcumulado | number:'1.2-2' }}</td>
               </tr>
             </tbody>
           </table>

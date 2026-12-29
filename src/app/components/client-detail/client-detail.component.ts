@@ -3805,71 +3805,162 @@ public datas:any
     peso: number;
     puntaje: number;
     explicacion: string;
+    detalles: string[];
+    modulo: string;
+    targetTab: string;
+    searchHint?: string;
   }[] {
+    const fmtMoney = (v: any) =>
+      `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    const pendingList = this.pendingOrGenericTransactions;
+    const pendingDetalles: string[] = [];
+    if (this.transactions.length === 0) {
+      pendingDetalles.push('No existen movimientos registrados todavía para validar su clasificación.');
+    } else if (pendingList.length > 0) {
+      pendingList.slice(0, 4).forEach(t => {
+        pendingDetalles.push(
+          `${String(t.date || '').slice(0, 10) || 'Sin fecha'} · ${t.description || 'Sin descripción'} · ${fmtMoney(t.amount)} (Cat: ${t.category || 'Vacía'})`
+        );
+      });
+      if (pendingList.length > 4) {
+        pendingDetalles.push(`… y ${pendingList.length - 4} movimiento(s) más pendientes por reclasificar.`);
+      }
+    }
+
+    const dupList = this.potentialDuplicateTransactions;
+    const dupDetalles: string[] = [];
+    if (this.transactions.length === 0) {
+      dupDetalles.push('No hay movimientos cargados para verificar duplicidad.');
+    } else if (dupList.length > 0) {
+      dupList.slice(0, 4).forEach(t => {
+        dupDetalles.push(
+          `${String(t.date || '').slice(0, 10) || 'Sin fecha'} · ${t.description || 'Sin descripción'} · ${fmtMoney(t.amount)}`
+        );
+      });
+      if (dupList.length > 4) {
+        dupDetalles.push(`… y ${dupList.length - 4} registro(s) duplicado(s) más.`);
+      }
+    }
+
+    const monthlyExpenseAvg = this.avgMonthlyExpense;
+    const cashDeficit = Math.max(0, monthlyExpenseAvg - this.cajaYBancos);
+    const liquidityDetalles: string[] = [];
+    if (this.transactions.length === 0) {
+      liquidityDetalles.push('No hay ingresos ni gastos registrados para calcular cobertura de liquidez.');
+    } else if (this.cashCoverageMonths < 1) {
+      liquidityDetalles.push(
+        `Caja y bancos actual: ${fmtMoney(this.cajaYBancos)} · Gasto mensual prom.: ${fmtMoney(monthlyExpenseAvg)}`
+      );
+      if (cashDeficit > 0) {
+        liquidityDetalles.push(`Faltan ${fmtMoney(cashDeficit)} para cubrir al menos 1 mes de operación.`);
+      }
+    }
+
     const checks = [
       {
         prueba: 'Catálogo contable de categorías cargado',
         cumple: (this.datas || []).length > 0,
         peso: 10,
-        explicacion: (this.datas || []).length > 0 ? `${this.datas.length} categorías configuradas.` : 'No hay categorías creadas.'
+        explicacion: (this.datas || []).length > 0 ? `${this.datas.length} categorías configuradas.` : 'No hay categorías creadas.',
+        detalles: (this.datas || []).length > 0 ? [] : ['El catálogo contable está vacío. Crea cuentas manualmente o importa tu catálogo desde Excel/Peachtree.'],
+        modulo: 'Categorías',
+        targetTab: 'categories'
       },
       {
         prueba: 'Movimientos bancarios/contables registrados',
         cumple: this.transactions.length > 0,
         peso: 15,
-        explicacion: this.transactions.length > 0 ? `${this.transactions.length} movimientos en ${this.pnlMonths.length} mes(es).` : 'Aún no se cargan movimientos.'
+        explicacion: this.transactions.length > 0 ? `${this.transactions.length} movimientos en ${this.pnlMonths.length} mes(es).` : 'Aún no se cargan movimientos.',
+        detalles: this.transactions.length > 0 ? [] : ['El libro diario no tiene asientos registrados. Registra movimientos o importa un archivo Excel/PDF.'],
+        modulo: 'Contabilidad',
+        targetTab: 'accounting'
       },
       {
         prueba: 'Todos los movimientos tienen categoría específica (sin pendientes)',
-        cumple: this.transactions.length > 0 && this.pendingOrGenericTransactions.length === 0,
+        cumple: this.transactions.length > 0 && pendingList.length === 0,
         peso: 15,
-        explicacion: this.pendingOrGenericTransactions.length === 0
+        explicacion: pendingList.length === 0 && this.transactions.length > 0
           ? 'Ningún movimiento pendiente de clasificar.'
-          : `${this.pendingOrGenericTransactions.length} movimiento(s) en categorías pendientes o genéricas.`
+          : this.transactions.length === 0
+            ? 'Sin movimientos para evaluar.'
+            : `${pendingList.length} movimiento(s) en categorías pendientes o genéricas.`,
+        detalles: pendingDetalles,
+        modulo: 'Contabilidad',
+        targetTab: 'accounting',
+        searchHint: pendingList[0]?.category || pendingList[0]?.description || ''
       },
       {
         prueba: 'Ausencia de posibles movimientos duplicados',
-        cumple: this.transactions.length > 0 && this.potentialDuplicateTransactions.length === 0,
+        cumple: this.transactions.length > 0 && dupList.length === 0,
         peso: 10,
-        explicacion: this.potentialDuplicateTransactions.length === 0
+        explicacion: dupList.length === 0 && this.transactions.length > 0
           ? 'Sin duplicados detectados por fecha + monto + descripción.'
-          : `${this.potentialDuplicateTransactions.length} registro(s) con posible coincidencia duplicada.`
+          : this.transactions.length === 0
+            ? 'Sin movimientos para evaluar.'
+            : `${dupList.length} registro(s) con posible coincidencia duplicada.`,
+        detalles: dupDetalles,
+        modulo: 'Contabilidad',
+        targetTab: 'accounting',
+        searchHint: dupList[0]?.description || ''
       },
       {
         prueba: 'Cobertura de liquidez >= 1 mes de gasto operativo',
         cumple: this.transactions.length > 0 && this.cashCoverageMonths >= 1,
         peso: 10,
-        explicacion: `Cobertura actual: ${this.cashCoverageMonths} mes(es) (meta gerencial: 3 meses).`
+        explicacion: `Cobertura actual: ${this.cashCoverageMonths} mes(es) (meta gerencial: 3 meses).`,
+        detalles: liquidityDetalles,
+        modulo: 'Flujo de Caja',
+        targetTab: 'cashflow'
       },
       {
         prueba: 'Cartera de Cuentas por Cobrar (CxC) cargada',
         cumple: this.invoices.length > 0,
         peso: 10,
-        explicacion: this.invoices.length > 0 ? `${this.invoices.length} factura(s) registradas.` : 'Sin facturas en CxC.'
+        explicacion: this.invoices.length > 0 ? `${this.invoices.length} factura(s) registradas.` : 'Sin facturas en CxC.',
+        detalles: this.invoices.length > 0 ? [] : ['No hay facturas registradas en Facturación (CxC) para controlar cobros y antigüedad de saldos.'],
+        modulo: 'Facturación (CxC)',
+        targetTab: 'invoices'
       },
       {
         prueba: 'Cartera de Cuentas por Pagar (CxP) cargada',
         cumple: this.payables.length > 0,
         peso: 5,
-        explicacion: this.payables.length > 0 ? `${this.payables.length} obligación(es) en CxP.` : 'Sin proveedores en CxP.'
+        explicacion: this.payables.length > 0 ? `${this.payables.length} obligación(es) en CxP.` : 'Sin proveedores en CxP.',
+        detalles: this.payables.length > 0 ? [] : ['No hay facturas de proveedores en CxP para reflejar pasivos a corto plazo.'],
+        modulo: 'CxP (Proveedores)',
+        targetTab: 'payables'
       },
       {
         prueba: 'Planilla / Nómina formal registrada',
         cumple: this.employees.length > 0 || this.payrollPayments.length > 0,
         peso: 10,
-        explicacion: this.employees.length > 0 ? `${this.employees.length} colaborador(es) y ${this.payrollPayments.length} pago(s).` : 'Módulo Nómina vacío.'
+        explicacion: this.employees.length > 0 || this.payrollPayments.length > 0
+          ? `${this.employees.length} colaborador(es) y ${this.payrollPayments.length} pago(s).`
+          : 'Módulo Nómina vacío.',
+        detalles: (this.employees.length > 0 || this.payrollPayments.length > 0)
+          ? []
+          : ['No hay colaboradores ni pagos de planilla registrados. Sube tu Excel de planilla o registra empleados en Nómina.'],
+        modulo: 'Nómina',
+        targetTab: 'payroll'
       },
       {
         prueba: 'Declaraciones de Impuestos cargadas',
         cumple: this.taxDeclarations.length > 0,
         peso: 10,
-        explicacion: this.taxDeclarations.length > 0 ? `${this.taxDeclarations.length} declaración(es) fiscales.` : 'Sin declaraciones fiscales cargadas.'
+        explicacion: this.taxDeclarations.length > 0 ? `${this.taxDeclarations.length} declaración(es) fiscales.` : 'Sin declaraciones fiscales cargadas.',
+        detalles: this.taxDeclarations.length > 0 ? [] : ['No hay declaraciones de ITBMS / ISR registradas para este cliente.'],
+        modulo: 'Impuestos',
+        targetTab: 'taxes'
       },
       {
         prueba: 'Inventario de Activos Fijos registrado',
         cumple: this.fixedAssets.length > 0,
         peso: 5,
-        explicacion: this.fixedAssets.length > 0 ? `${this.fixedAssets.length} activo(s) fijos con depreciación.` : 'Módulo Activos Fijos vacío.'
+        explicacion: this.fixedAssets.length > 0 ? `${this.fixedAssets.length} activo(s) fijos con depreciación.` : 'Módulo Activos Fijos vacío.',
+        detalles: this.fixedAssets.length > 0 ? [] : ['No hay activos fijos registrados para calcular depreciación acumulada y valor en libros.'],
+        modulo: 'Activos Fijos',
+        targetTab: 'assets'
       }
     ];
 
@@ -4035,16 +4126,33 @@ public datas:any
     };
   }
 
-  goToTab(tab: string) {
+  goToTab(tab: string, searchHint?: string) {
     this.activeTab = tab;
-    if (tab === 'accounting') this.getmovimientos();
-    else if (tab === 'reports') this.onReportsTab();
-    else if (tab === 'invoices') this.onInvoicesTab();
-    else if (tab === 'payables') this.onPayablesTab();
-    else if (tab === 'assets') this.onAssetsTab();
-    else if (tab === 'payroll') this.onPayrollTab();
-    else if (tab === 'taxes') this.onTaxesTab();
-    else if (tab === 'cashflow') this.onCashflowTab();
+    if (tab === 'accounting') {
+      if (searchHint && searchHint.trim()) {
+        this.txSearch = searchHint.trim();
+      }
+      this.getmovimientos();
+    } else if (tab === 'categories') {
+      this.getCategoriesByTipo();
+    } else if (tab === 'reports') {
+      this.onReportsTab();
+    } else if (tab === 'invoices') {
+      this.onInvoicesTab();
+    } else if (tab === 'payables') {
+      this.onPayablesTab();
+    } else if (tab === 'assets') {
+      this.onAssetsTab();
+    } else if (tab === 'payroll') {
+      this.onPayrollTab();
+    } else if (tab === 'taxes') {
+      this.onTaxesTab();
+    } else if (tab === 'cashflow') {
+      this.onCashflowTab();
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   exportExecutiveExcelReport() {

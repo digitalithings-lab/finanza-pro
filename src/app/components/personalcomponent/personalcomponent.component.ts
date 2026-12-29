@@ -231,13 +231,18 @@ export class PersonalcomponentComponent implements OnInit {
     const id = localStorage.getItem('id');
     const data = { id };
 
-    this.service.getpersonal(data).subscribe((resp: any) => {
-      if (resp.success === true && Array.isArray(resp.data)) {
-        this.data = resp.data.map((p: any) => ({
-          ...p,
-          usuario: p.usuario ?? p.user ?? '',
-          rol: p.rol ?? p.role ?? ''
-        }));
+    this.service.getpersonal(data).subscribe({
+      next: (resp: any) => {
+        if (resp.success === true && Array.isArray(resp.data)) {
+          this.data = resp.data.map((p: any) => ({
+            ...p,
+            usuario: p.usuario ?? p.user ?? '',
+            rol: p.rol ?? p.role ?? ''
+          }));
+        }
+      },
+      error: () => {
+        this.showNotification('Error al cargar el listado de personal', 'error');
       }
     });
   }
